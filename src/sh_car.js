@@ -1074,7 +1074,7 @@ void main(){
   // <<< DÉTAIL
   aoY *= mix(0.40, 1.0, aoS);
   // ombre que la voiture porte sur elle-même (becquet, rétroviseurs, pavillon), pour la voiture du joueur
-  if ((hero > 0.5 || uShape.x > 4.5) && ndl > 0.0) {      // MUMBAI : les monuments s'ombrent eux-mêmes aussi
+  if ((hero > 0.5 || uShape.x > 5.5) && ndl > 0.0) {      // MUMBAI : pas pour l'idole (trop lourd sur tout l'écran)      // MUMBAI : les monuments s'ombrent eux-mêmes aussi
     vec3 sl = uSunDir * uCarRot;
     float ts = 0.06, sh = 1.0;
     for (int i = 0; i < 14; i++) {

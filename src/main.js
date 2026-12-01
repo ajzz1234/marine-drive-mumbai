@@ -958,6 +958,8 @@ function render() {
       PR.set('uPaint', c.paint); PR.set('uPaint2', c.paint2); PR.set('uStripes', c.stripes); PR.set('uShape', c.shape); PR.set('uLen', c.len || 1); PR.set('uEch', c.ech || 1);
       // >>> CRASH position des épaves et dégâts
       crash.carUniforms(PR, c);
+      // MUMBAI : l'idole n'occupe qu'un coin de la boîte d'une voiture (×6) : une boîte serrée autour d'elle, sinon le rayon marche dans le vide sur tout l'écran et fige le jeu
+      if (monu) { if (c.shape[0] > 4.5 && c.shape[0] < 5.5) { PR.set('uBoxC', 0, 0.69, 0); PR.set('uBoxH', 0.48, 0.71, 0.40); } else { PR.set('uBoxC', 0, 0.78, 0); PR.set('uBoxH', 1.09, 0.80, 2.50); } }
       // <<< CRASH
       gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
     }
