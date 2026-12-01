@@ -2153,8 +2153,12 @@ export class Crash {
     // mesure : rien ne doit se dessiner sous la route
     if (this.on) { for (const b of this.bodies) if (!b.sleep && lowest(b, w) < -0.30) this.stats.sousLeSol++; if (this.playerDyn && lowest(pb, w) < -0.30) this.stats.sousLeSol++; }
     // fondu de remise sur la route
-    if (this.fadePhase === 1) { this.fade = Math.min(1, this.fade + dtReal / 0.30); if (this.fade >= 1) { this.replace(); this.fadePhase = 2; } }
+    if (this.fadePhase === 1) { this.fade = Math.min(1, this.fade + dtReal / 0.30); if (this.fade >= 1) { try { this.replace(); } catch (e) { console.error('remise sur la route', e); this.playerDyn = false; } this.fadePhase = 2; } }
     else if (this.fadePhase === 2) { this.fade = Math.max(0, this.fade - dtReal / 0.45); if (this.fade <= 0) this.fadePhase = 0; }
+    // MUMBAI : garde-fou : jamais plus de deux secondes d'écran noir, quoi qu'il arrive
+    this.noirT = this.fade > 0.95 ? (this.noirT || 0) + dtReal : 0;
+    if (this.noirT > 2) { this.noirT = 0; this.playerDyn = false; this.fadePhase = 2; }
+    if (this.fadePhase === 0 && this.fade > 0) this.fade = Math.max(0, this.fade - dtReal / 0.45);
     // coincée contre une épave sans élan : même remise en douceur
     if (this.on && !this.playerDyn && !this.fadePhase) {
       this.coince = (this.tReal - this.softT < 0.4 && p.v < 2.5) ? (this.coince || 0) + dtReal : Math.max(0, (this.coince || 0) - dtReal * 0.5);

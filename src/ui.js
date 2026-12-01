@@ -104,16 +104,35 @@ pret(() => {
   const ICR = ['headphones', 'celebration', 'nightlife', 'music_note', 'coffee'];
   const lire = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } };
-  let yt = false;
+  let yt = false, coupe = lire('md_musique') === 'off';
+  // la musique coupée (le moteur, les chocs et Ajzz restent) ; retenu d'une partie à l'autre
+  const bCoupe = document.createElement('button');
+  bCoupe.setAttribute('role', 'menuitemcheckbox');
+  bCoupe.innerHTML = '<span class="ms"></span><span></span>';
+  const majCoupe = () => {
+    bCoupe.querySelector('.ms').textContent = coupe ? 'music_off' : 'music_note';
+    bCoupe.children[1].textContent = coupe ? 'Music off · tap to turn on' : 'Music on · tap to turn off';
+    bCoupe.classList.toggle('sel', coupe); bCoupe.setAttribute('aria-checked', coupe);
+    snd.radioOn = !coupe && !yt;
+    rbtn.querySelector('.ms').textContent = coupe ? 'music_off' : 'radio';
+  };
+  bCoupe.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    coupe = !coupe; ecrire('md_musique', coupe ? 'off' : 'on');
+    if (coupe) arreterYT(); else { snd.start && snd.start(); snd.radioJoue && snd.radioJoue(snd.radioI || 0); }
+    majCoupe(); bulle(coupe ? 'music_off' : 'music_note', coupe ? 'Music off' : 'Music on');
+  });
+  rmenu.appendChild(bCoupe);
   const rItems = STATIONS.map((nom, i) => {
     const b = document.createElement('button');
     b.setAttribute('role', 'menuitemradio');
     b.innerHTML = `<span class="ms">${ICR[i]}</span><span></span>`;
     b.children[1].textContent = nom;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); snd.start && snd.start(); snd.radioJoue(i); rfermer(); });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); coupe = false; ecrire('md_musique', 'on'); majCoupe(); snd.start && snd.start(); snd.radioJoue(i); rfermer(); });
     rmenu.appendChild(b);
     return b;
   });
+  majCoupe();
   const zone = document.createElement('div');
   zone.innerHTML = '<div class="h">Your music · YouTube</div><div class="yt"><input type="url" placeholder="Paste a YouTube song or playlist link" aria-label="YouTube link"><button>Play</button></div><div class="note">Plays in a small YouTube player; the built-in radio goes quiet.</div>';
   rmenu.appendChild(zone);
@@ -143,17 +162,17 @@ pret(() => {
     const f = document.createElement('iframe');
     f.src = src; f.allow = 'autoplay; encrypted-media'; f.title = 'Your music'; f.referrerPolicy = 'strict-origin-when-cross-origin';
     ytbox.appendChild(f); ytbox.classList.add('on');
-    yt = true; snd.radioOn = false;
+    yt = true; coupe = false; ecrire('md_musique', 'on'); majCoupe(); snd.radioOn = false;
     rItems.forEach(b => b.classList.remove('sel'));
     rfermer(); bulle('smart_display', 'Playing your music');
   }
   function arreterYT() {
     if (!yt) return;
     ytbox.querySelector('iframe')?.remove(); ytbox.classList.remove('on');
-    yt = false; snd.radioOn = true;
+    yt = false; snd.radioOn = !coupe;
   }
   ytbox.querySelector('.barre button').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); snd.radioJoue && snd.radioJoue(snd.radioI || 0); });
-  const rmarquer = () => rItems.forEach((b, i) => b.classList.toggle('sel', !yt && i === snd.radioI));
+  const rmarquer = () => rItems.forEach((b, i) => b.classList.toggle('sel', !yt && !coupe && i === snd.radioI));
   const rfermer = () => { rmenu.classList.remove('on'); rbtn.classList.remove('open'); };
   // le bouton radio ouvre ce menu (au lieu de passer au morceau suivant ; la touche R le fait toujours)
   addEventListener('pointerdown', (e) => {

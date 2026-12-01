@@ -101,7 +101,18 @@ function synth(nom, sr) {
   graine = [...nom].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
   if (rpm) moteur(d, sr, rpm);
   else if (nom === 'vent_route') { for (let i = 0; i < n; i++) d[i] = bruit(); passeBas(d, sr, 700); passeHaut(d, sr, 60); for (let i = 0; i < n; i++) d[i] *= 0.8 + 0.2 * Math.sin(TAU * t(i) / dur * 3); }
-  else if (nom === 'crissement') { for (let i = 0; i < n; i++) d[i] = bruit() * 0.5 + Math.sin(TAU * (1050 + 60 * Math.sin(TAU * 7 * t(i))) * t(i)) * 0.6; passeBande(d, sr, 1500, 2.5); }
+  else if (nom === 'crissement') {
+    // le pneu qui crie : trois sifflements voisins qui vacillent (le caoutchouc accroche et lâche), sur un souffle de gomme
+    const f0 = [880, 1012, 1190], ph = [0, 0, 0];
+    let j1 = 0, j2 = 0;
+    for (let i = 0; i < n; i++) {
+      j1 += (bruit() * 0.6 - j1) * 0.002; j2 += (bruit() - j2) * 0.03;
+      let v = 0;
+      for (let q = 0; q < 3; q++) { ph[q] += TAU * f0[q] * (1 + 0.035 * j1 + 0.006 * j2) / sr; v += Math.sin(ph[q] + 0.6 * Math.sin(ph[q] * 2.01)) * [0.5, 0.35, 0.22][q]; }
+      d[i] = v * (0.75 + 0.25 * Math.sin(TAU * 13 * t(i) + j1 * 8)) + bruit() * 0.18;
+    }
+    passeBande(d, sr, 1100, 1.2);
+  }
   else if (nom === 'raclement') { for (let i = 0; i < n; i++) d[i] = bruit() * (0.6 + 0.4 * Math.abs(Math.sin(TAU * 23 * t(i) + bruit() * 0.3))); passeBande(d, sr, 2600, 1.5); }
   else if (nom === 'ambiance') {
     // le front de mer : rumeur de la ville, et les vagues qui montent et se brisent sur les tétrapodes
@@ -112,14 +123,25 @@ function synth(nom, sr) {
   else if (nom === 'vapeur') { for (let i = 0; i < n; i++) d[i] = bruit(); passeHaut(d, sr, 2500); }
   else if (nom === 'feu') { for (let i = 0; i < n; i++) d[i] = bruit() * 0.3 + (alea() < 0.0009 ? 6 * bruit() : 0); passeBas(d, sr, 2500); }
   else if (nom.startsWith('choc')) {
-    const k = nom.includes('fort') ? 1 : nom.includes('moyen') ? 0.6 : 0.3, modes = [];
-    for (let m = 0; m < 6; m++) modes.push([300 + alea() * 1400, alea() * TAU, 0.08 + alea() * 0.25]);
-    for (let i = 0; i < n; i++) {
-      const x = t(i), sourd = Math.sin(TAU * (55 + 40 * Math.exp(-x * 20)) * x) * Math.exp(-x * (6 / k));
-      let tole = 0; for (const [f, p, dc] of modes) tole += Math.sin(TAU * f * x + p) * Math.exp(-x / dc);
-      d[i] = sourd * 1.2 * k + tole * 0.25 * k + bruit() * Math.exp(-x * 30) * (0.6 + k);
+    // un vrai choc de voitures, en couches : le coup sourd de la caisse, la tôle qui se froisse (une rafale de craquements
+    // à travers des résonances métalliques), puis le cliquetis des débris qui retombent
+    const k = nom.includes('fort') ? 1 : nom.includes('moyen') ? 0.6 : 0.3;
+    const sourd = new Float32Array(n), tole = new Float32Array(n), cliq = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = t(i); sourd[i] = Math.sin(TAU * (48 + 70 * Math.exp(-x * 28)) * x) * Math.exp(-x * (7 / k)) + bruit() * Math.exp(-x * 60) * 0.8; }
+    passeBas(sourd, sr, 260);
+    const craq = Math.floor(30 + 90 * k), duree = 0.09 + 0.35 * k;
+    for (let e = 0; e < craq; e++) {
+      const i0 = Math.floor(Math.pow(alea(), 1.8) * duree * sr), a = (0.4 + alea() * 0.6) * Math.exp(-i0 / sr / (duree * 0.6)), L = Math.floor(sr * (0.002 + alea() * 0.012));
+      for (let i = i0; i < Math.min(n, i0 + L); i++) tole[i] += bruit() * a * (1 - (i - i0) / L);
     }
-    passeBas(d, sr, 3000 + 4000 * (1 - k));
+    const metal = new Float32Array(n);
+    for (const [f, q] of [[420 + alea() * 200, 12], [1150 + alea() * 400, 14], [2600 + alea() * 900, 10], [5200, 6]]) { const c2 = tole.slice(); passeBande(c2, sr, f, q); for (let i = 0; i < n; i++) metal[i] += c2[i]; }
+    for (let e = 0; e < 25 * k; e++) {
+      const i0 = Math.floor((duree * 0.6 + alea() * (dur - duree)) * sr), f = 1800 + alea() * 5000;
+      for (let i = i0; i < Math.min(n, i0 + sr * 0.03); i++) cliq[i] += Math.sin(TAU * f * (i - i0) / sr) * Math.exp(-(i - i0) / sr * 120) * 0.25 * Math.exp(-(i0 / sr - duree) * 2);
+    }
+    normaliser(sourd, 1); normaliser(metal, 1);
+    for (let i = 0; i < n; i++) d[i] = sourd[i] * (0.9 * k + 0.2) + metal[i] * (0.55 + 0.25 * k) + tole[i] * 0.15 + cliq[i];
   }
   else if (nom.startsWith('verre')) {
     for (let i = 0; i < n; i++) d[i] = bruit() * Math.exp(-t(i) * 18) * 0.8;

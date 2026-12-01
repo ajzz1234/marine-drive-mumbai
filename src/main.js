@@ -1108,7 +1108,10 @@ function loop(now) {
   const ms = last ? now - last : 16.7;
   last = now;
   adapt(ms);
-  tick(Math.min(0.05, ms / 1000));
+  // MUMBAI : une erreur dans une image ne doit jamais figer le jeu (écran noir) : on la note et on continue
+  try { tick(Math.min(0.05, ms / 1000)); } catch (e) { if (!loop.n || loop.n++ < 5) { loop.n = loop.n || 1; console.error('image', e); } }
+  loop.noir = crash.fade > 0.95 ? (loop.noir || 0) + ms : 0;
+  if (loop.noir > 3000) { loop.noir = 0; crash.fade = 0; crash.fadePhase = 0; crash.playerDyn = false; }      // MUMBAI : dernier filet contre l'écran noir
   if (fpsBox) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
 }
 
