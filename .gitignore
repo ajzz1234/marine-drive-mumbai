@@ -1,0 +1,16 @@
+.DS_Store
+.vercel
+.env*
+node_modules
+
+# Original Low Sun assets: not MIT-licensed, kept out of this public repository (see README, "About the assets")
+persos/
+car/
+apercu.jpg
+sons/*.mp3
+sons/sons.json
+sons/radio/
+sons/voix/
+
+# local tooling
+.claude/
