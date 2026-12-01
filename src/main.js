@@ -483,6 +483,12 @@ function updateCamera(dt) {
   const r2 = [r[0] * cr + u[0] * sr, r[1] * cr + u[1] * sr, r[2] * cr + u[2] * sr];
   u = [u[0] * cr - r[0] * sr, u[1] * cr - r[1] * sr, u[2] * cr - r[2] * sr];
   r = r2;
+  // MUMBAI : une caméra invalide (après un crash) rend une image vide : on lâche le plan de crash et on revient derrière la voiture
+  if (![...pos, ...f, ...r, ...u].every(Number.isFinite)) {
+    if (crash.cam && crash.cam.stop) crash.cam.stop();
+    const hx = Math.sin(a.th), hz = Math.cos(a.th), bx = a.x + Math.cos(a.th) * p.d - ox, bz = a.z - Math.sin(a.th) * p.d - oz;
+    pos = [bx - hx * 6.35, 2.32, bz - hz * 6.35]; f = [hx, -0.135, hz]; r = v3.norm([f[2], 0, -f[0]]); u = v3.cross(f, r);
+  }
   cam.pos = pos; cam.f = f; cam.r = r; cam.u = u;
   const aspect = canvas.width / canvas.height;
   let tanY = Math.tan(32.5 * Math.PI / 180) / Math.max(aspect, 16 / 9) * (aspect >= 16 / 9 ? aspect / (16 / 9) : 1);
@@ -781,6 +787,8 @@ function gatherCars() {
   autres.sort((x, y) => Math.abs(x.s - p.s - 25) - Math.abs(y.s - p.s - 25));
   nCarBox = 0; nCarBoxAll = 0;
   const ox = world.origin.x, oz = world.origin.z;
+  // MUMBAI : pendant un carambolage, moins de voitures tracées au rayon (les plus lointaines passent en boîtes) : la carte graphique ne cale pas
+  const nsdf = crash.on && crash.bodies.length > 3 ? Math.min(NSDF, 9) : NSDF;
   for (let i = 0; i < autres.length; i++) {
     const c = autres[i], b = world.road.at(c.s, tA);
     const cx = Math.cos(b.th), sn = Math.sin(b.th), col = CAR_PAINTS[c.paint];
@@ -791,7 +799,7 @@ function gatherCars() {
       arr[k + 8] = r; arr[k + 9] = g; arr[k + 10] = bl; arr[k + 11] = 0.5;
       arr[k + 12] = s2; arr[k + 13] = c.d; arr[k + 14] = 0; arr[k + 15] = 0;
     };
-    if (AUTO(c) && i < NSDF) {
+    if (AUTO(c) && i < nsdf) {
       // MUMBAI : de près, l'auto-rickshaw est tracé au rayon comme les voitures : il se cabosse, perd ses roues, prend des reflets
       drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0, paint: PADMINI_NOIR, paint2: TAXI_JAUNE, stripes: 0, th: b.th, shape: [4, 0, c.tir || 0], len: 1 });
       crash.decorate(drawList[drawList.length - 1], c, b);
@@ -812,7 +820,7 @@ function gatherCars() {
       if (Math.abs(c.s - p.s) < 420 && nCarBoxAll < MAXCARBOX - BX.length) for (const e of BX) boiteA(carBoxesAll, nCarBoxAll++, e);
       continue;
     }
-    if (i < NSDF) {
+    if (i < nsdf) {
       const I = INDE[G(c)], ip = I ? I.paints[(c.paint * 3 + c.shape) % I.paints.length] : null;
       drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0,
         paint: TAXI(c) ? PADMINI_NOIR : ip || CAR_PAINTS[c.paint], paint2: TAXI(c) ? TAXI_JAUNE : ip || CAR_PAINTS[c.paint], stripes: TAXI(c) ? 2 : 0, th: b.th,
@@ -842,6 +850,11 @@ function gatherCars() {
       carBoxes.set([cx, y - 0.05, cz, b.th, 4.2, 0.04, 1.7, 5, 0.1, 0.9, 1.0, 0.5, s, d, 0, 0], k2);
     }
   }
+  // MUMBAI : préchauffage : pendant les premières images, un animal invisible (sous le sol) force la compilation du programme
+  // des monuments dès le chargement, au lieu d'un gel d'une seconde la première fois qu'un chien ou la Porte entre à l'écran
+  if ((gatherCars.n = (gatherCars.n || 0) + 1) < 4) { const b = world.road.at(p.s + 30, tA);
+    drawList.push({ s: p.s + 30, d: 0, y: -40, heading: b.th, yawRel: 0, roll: 0, pitch: 0, wheel: 0, brake: 0, steer: 0, v: 0, hero: 0,
+      paint: [0.5, 0.4, 0.3], paint2: [0.5, 0.4, 0.3], stripes: 0, th: b.th, shape: [7, 0, 0], len: 1, ech: 1 }); }
   // MUMBAI : les animaux des rues, tracés au rayon : ils flânent de quelques mètres autour de leur place, ou dorment
   for (const A of world.animaux) {
     if (A.s < p.s - 40 || A.s > p.s + 160) continue;
@@ -996,11 +1009,11 @@ function render() {
   const pr = fsPass(P.comp, T.ldr, T.ldr.w, T.ldr.h);
   pr.set('uScene', 0).set('uBloom', 1).set('uVP', vpt[2] > 0 ? vpt[0] : 0.5, vpt[2] > 0 ? vpt[1] : 0.6);
   // MUMBAI : flou de vitesse adouci ; aucun dans les vues libres (exploration, cinéma, drone), où il brouillait toute la ville
-  const CMb = CAM_MODES[camMode], flouK = CMb.free || CMb.orbit || CMb.nom === 'Drone' ? 0 : 1.0 + 0.3 * Math.max(0, Math.min(1, (p.v - 30) / 25));      // MUMBAI : la vitesse se sent
-  pr.set('uBlur', flouK * num('blur', 1) * Math.min(0.125, 0.105 * Math.pow(p.v / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? 1 : 0);
+  const CMb = CAM_MODES[camMode], flouK = CMb.free || CMb.orbit || CMb.nom === 'Drone' ? 0 : 1.35 + 0.65 * Math.max(0, Math.min(1, (p.v - 25) / 30));      // MUMBAI : la vitesse se sent
+  pr.set('uBlur', flouK * num('blur', 1) * Math.min(0.20, 0.105 * Math.pow(p.v / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? 1 : 0);
   pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE).set('uBloomK', P_BLOOM).set('uTime', time).set('uRays', num('rays', 0.045));
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
-  pr.set('uExposure', P_EXPOSURE * crash.expo * METEO.expo).set('uBlur', flouK * num('blur', 1) * Math.min(0.125, 0.105 * Math.pow(p.v / 52, 1.1)) * crash.blurK);
+  pr.set('uExposure', P_EXPOSURE * crash.expo * METEO.expo).set('uBlur', flouK * num('blur', 1) * Math.min(0.20, 0.105 * Math.pow(p.v / 52, 1.1)) * crash.blurK);
   // <<< CRASH
   // >>> PROFONDEUR de champ pendant les plans de crash : la mise au point suit le sujet de la caméra. Ouverture d'un objectif de cinéma
   // (capteur de 24 mm, f/1,8) : les plans serrés en longue focale ont peu de profondeur, les plans larges restent nets.
@@ -1108,15 +1121,31 @@ function loop(now) {
   const ms = last ? now - last : 16.7;
   last = now;
   adapt(ms);
+  // MUMBAI : la voiture du joueur ne doit jamais avoir une position ou une vitesse invalide (un rebond de la physique) : on la remet à la dernière bonne
+  { const P = world.p;
+    if ([P.s, P.d, P.v, P.yaw].every(Number.isFinite)) loop.bon = { s: P.s, d: P.d };
+    else if (loop.bon) { P.s = loop.bon.s; P.d = Math.abs(loop.bon.d) < 7 ? loop.bon.d : 1.95; P.v = 9; P.yaw = 0; P.roll = 0; P.pitch = 0; crash.playerDyn = false; if (crash.pb) { crash.pb.s = P.s; crash.pb.d = P.d; } } }
   // MUMBAI : une erreur dans une image ne doit jamais figer le jeu (écran noir) : on la note et on continue
   try { tick(Math.min(0.05, ms / 1000)); } catch (e) { if (!loop.n || loop.n++ < 5) { loop.n = loop.n || 1; console.error('image', e); } }
+  // MUMBAI : résolution allégée pendant les plans de crash et les gros carambolages, rétablie après
+  { const lourd = (crash.cam && crash.cam.on) || crash.bodies.length > 5;
+    if (lourd && !loop.allege && fixedScale <= 0 && scaleIdx < 2) { loop.allege = scaleIdx + 1; scaleIdx = 2; allocTargets(); }
+    else if (!lourd && loop.allege) { scaleIdx = Math.min(scaleIdx, loop.allege - 1); loop.allege = 0; allocTargets(); } }
   loop.noir = crash.fade > 0.95 ? (loop.noir || 0) + ms : 0;
   if (loop.noir > 3000) { loop.noir = 0; crash.fade = 0; crash.fadePhase = 0; crash.playerDyn = false; }      // MUMBAI : dernier filet contre l'écran noir
   if (fpsBox) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
 }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.suspend(); else { sound.resume(); last = 0; } });
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  // MUMBAI : la carte graphique a été réinitialisée (image trop lourde) : on le dit, et on recharge si elle ne revient pas d'elle-même
+  const m = document.createElement('div');
+  m.textContent = 'Recovering graphics…';
+  m.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#17120b;color:#ffc93d;font:700 20px system-ui;z-index:99';
+  document.body.appendChild(m);
+  setTimeout(() => location.reload(), 1800);
+});
 canvas.addEventListener('webglcontextrestored', () => location.reload());
 
 hint.textContent = isTouch
