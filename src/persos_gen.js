@@ -58,7 +58,7 @@ class Corps {
   constructor() { this.P = []; this.N = []; this.UV = []; this.B = []; this.I = []; }
   v(p, n, uv, b) { this.P.push(p); this.N.push(n); this.UV.push(uv); this.B.push(b); return this.P.length - 1; }
   // tube de a à b, rayons (rx, rz) à chaque bout, os ; u autour, v le long
-  tube(a, b, ra, rb, os, tissu, seg = 8, anneaux = 4, ferme = true) {
+  tube(a, b, ra, rb, os, tissu, seg = 12, anneaux = 5, ferme = true) {
     const base = this.P.length, d = sub(b, a), l = Math.hypot(...d);
     for (let r = 0; r <= anneaux; r++) {
       const t = r / anneaux, c = add(a, d.map(x => x * t)), rx = ra[0] + (rb[0] - ra[0]) * t, rz = ra[1] + (rb[1] - ra[1]) * t;
@@ -78,7 +78,7 @@ class Corps {
       for (let k = 0; k < seg; k++) this.I.push(ci, r0 + k + (sg > 0 ? 0 : 1), r0 + k + (sg > 0 ? 1 : 0));
     }
   }
-  ellipsoide(c, r, os, tissu, seg = 10, anneaux = 7) {
+  ellipsoide(c, r, os, tissu, seg = 14, anneaux = 9) {
     const base = this.P.length;
     for (let j = 0; j <= anneaux; j++) {
       const th = j / anneaux * Math.PI, st = Math.sin(th), ct = Math.cos(th);
@@ -129,20 +129,32 @@ function corpsDe(S) {
     const hip = J(c), kn = J(10 + c * 2), an = J(11 + c * 2), to = J(14 + c);
     const lourd = S.salwar ? 1.35 : 1;
     const jambe = S.sariJupe || S.lungi ? peau : 'bas';
-    C.tube(hip, kn, [0.046 * lourd, 0.048 * lourd], [0.034 * lourd, 0.036 * lourd], 10 + c * 3, jambe, 8, 3);
-    C.tube(kn, an, [0.032 * lourd, 0.034 * lourd], [0.022 * (S.salwar ? 1.1 : 1), 0.023], 11 + c * 3, jambe, 8, 3);
+    C.tube(hip, kn, [0.046 * lourd, 0.048 * lourd], [0.034 * lourd, 0.036 * lourd], 10 + c * 3, jambe, 12, 5);
+    C.tube(kn, an, [0.032 * lourd, 0.034 * lourd], [0.022 * (S.salwar ? 1.1 : 1), 0.023], 11 + c * 3, jambe, 12, 5);
+    // genou et hanche arrondis : les membres se fondent au lieu de se croiser en tubes
+    C.ellipsoide(kn, [0.036 * lourd, 0.034, 0.038 * lourd], 10 + c * 3, jambe, 10, 6);
+    C.ellipsoide(add(hip, [0, 0.01, 0]), [0.050 * lourd * (S.femme ? 1.12 : 1), 0.055, 0.052 * lourd], 0, jambe, 10, 6);
     C.ellipsoide([(an[0] + to[0]) / 2, 0.022, (an[2] + to[2]) / 2 + 0.008], [0.026, 0.022, 0.058], 12 + c * 3, pied, 8, 5);
   }
   // le tronc : bassin, ventre, poitrine, cou, tête
-  C.tube([0, 0.50, -0.006], [0, 0.61, -0.008], [0.088, 0.064], [0.084, 0.060], 0, S.sariJupe ? 'sari' : (S.lungi ? 'carreaux' : 'bas'), 10, 2);
+  const hanche = S.femme ? 1.1 : 1;
+  C.tube([0, 0.50, -0.006], [0, 0.61, -0.008], [0.088 * hanche, 0.066], [0.082, 0.060], 0, S.sariJupe ? 'sari' : (S.lungi ? 'carreaux' : 'bas'), 10, 2);
   C.tube([0, 0.60, -0.010], [0, 0.70, -0.022], [0.085, 0.060], [0.098, 0.066], 2, S.sariJupe ? peau : 'haut', 10, 2);      // le ventre nu sous le corsage du sari
   C.tube([0, 0.70, -0.022], [0, 0.785, -0.034], [0.100, 0.068], [0.108, 0.064], 3, 'haut', 10, 2);
-  C.ellipsoide([0, 0.785, -0.034], [0.108, 0.028, 0.062], 3, 'haut', 10, 4);
+  C.ellipsoide([0, 0.785, -0.034], [0.108, 0.028, 0.062], 3, 'haut', 14, 6);
+  C.ellipsoide([0, 0.73, -0.012], [0.094, 0.06, 0.07], 3, 'haut');      // le galbe de la poitrine
+  for (const sg of [-1, 1]) C.ellipsoide([0.092 * sg, 0.768, -0.036], [0.038, 0.036, 0.042], 3 + (sg > 0 ? 1 : 0) * 0, 'haut', 10, 6);      // les épaules arrondies
   C.tube([0, 0.80, -0.030], [0, 0.87, -0.026], [0.026, 0.026], [0.024, 0.024], 4, peau, 8, 1);
   C.ellipsoide([0, 0.935, -0.020], [0.056, 0.068, 0.062], 5, peau, 12, 8);
   C.ellipsoide([0, 0.925, 0.036], [0.012, 0.018, 0.012], 5, peau, 6, 4);      // le nez
+  for (const sg of [-1, 1]) {
+    C.ellipsoide([0.020 * sg, 0.944, 0.035], [0.009, 0.006, 0.004], 5, 'cheveux', 6, 4);      // les yeux
+    C.ellipsoide([0.021 * sg, 0.956, 0.036], [0.012, 0.0025, 0.004], 5, 'cheveux', 6, 3);    // les sourcils
+    C.ellipsoide([0.056 * sg, 0.935, -0.020], [0.007, 0.014, 0.010], 5, peau, 6, 4);         // les oreilles
+  }
+  C.ellipsoide([0, 0.902, 0.034], [0.016, 0.004, 0.006], 5, 'rouge', 6, 3);      // la bouche
   // cheveux
-  if (S.cheveux === 'court') C.ellipsoide([0, 0.962, -0.030], [0.060, 0.050, 0.062], 5, 'cheveux', 10, 6);
+  if (S.cheveux === 'court') { C.ellipsoide([0, 0.964, -0.032], [0.061, 0.050, 0.063], 5, 'cheveux'); C.ellipsoide([0, 0.950, -0.060], [0.056, 0.040, 0.030], 5, 'cheveux', 10, 6); }
   else {
     C.ellipsoide([0, 0.958, -0.032], [0.061, 0.056, 0.064], 5, 'cheveux', 10, 6);
     if (S.cheveux === 'chignon') C.ellipsoide([0, 0.930, -0.092], [0.034, 0.030, 0.026], 5, 'cheveux', 8, 5);
@@ -159,7 +171,9 @@ function corpsDe(S) {
     C.tube(sh, mid, [0.030, 0.030], [0.026, 0.026], 6 + c * 2, bras, 8, 2);
     if (manche < 1) C.tube(mid, el, [0.024, 0.024], [0.022, 0.022], 6 + c * 2, peau, 8, 2);
     C.tube(el, ha, [0.022, 0.022], [0.017, 0.017], 7 + c * 2, S.kurta && !S.femme ? 'haut' : peau, 8, 3);
-    C.ellipsoide(add(ha, [0, -0.018, 0.004]), [0.016, 0.026, 0.012], 7 + c * 2, peau, 6, 4);
+    C.ellipsoide(el, [0.024, 0.024, 0.024], 6 + c * 2, manche < 1 ? peau : bras, 8, 5);
+    C.ellipsoide(add(ha, [0, -0.020, 0.004]), [0.015, 0.030, 0.011], 7 + c * 2, peau, 8, 5);
+    C.ellipsoide(add(ha, [0, -0.045, 0.006]), [0.011, 0.014, 0.009], 7 + c * 2, peau, 6, 4);      // les doigts
   }
   // les habits flottants : kurta et kameez jusqu'au genou, sari et lungi jusqu'à la cheville
   if (S.kurta) C.jupe(0.60, S.kurta, 0.090, 0.118, 'haut');

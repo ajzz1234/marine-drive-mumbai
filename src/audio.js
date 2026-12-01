@@ -5,7 +5,7 @@
 
 import { AJZZ, direAjzz, taireAjzz } from './ajzz.js';
 import { RadioIndienne, MORCEAUX } from './raga.js';
-import { BOUCLES, COUPS, sonFabrique } from './sfx.js';
+import { BOUCLES, COUPS, sonFabrique, HAUTEURS } from './sfx.js';
 const MOTEURS = ['moteur_bas', 'moteur_moyen', 'moteur_haut'];
 const HAUTEUR = { moteur_ralenti: 112, moteur_bas: 112, moteur_moyen: 84, moteur_haut: 243 };     // grave dominant de chaque boucle, en Hz (secours)
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -81,7 +81,7 @@ export class Sound {
     const ctx = this.ctx;
     // sans la liste des bruitages d'origine (dépôt public), le jeu tourne quand même : radio indienne, voix d'Ajzz, tonnerre, pluie
     const r = await fetch('sons/sons.json').catch(() => null);
-    const M = this.manifeste = r && r.ok ? await r.json() : { version: 1, boucles: BOUCLES, coups: COUPS, voix: {} };
+    const M = this.manifeste = r && r.ok ? await r.json() : { version: 1, boucles: BOUCLES, coups: COUPS, voix: {}, f0: HAUTEURS };
     // un fichier absent (dépôt public sans les sons d'origine) est simplement ignoré
     const lire = async (f) => { const r = await fetch('sons/' + f + '?v=' + (M.version || 1)); if (!r.ok) throw new Error('absent'); return await ctx.decodeAudioData(await r.arrayBuffer()); };
     const noms = [...M.boucles, ...M.coups];

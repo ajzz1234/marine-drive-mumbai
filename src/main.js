@@ -841,6 +841,15 @@ function gatherCars() {
       carBoxes.set([cx, y - 0.05, cz, b.th, 4.2, 0.04, 1.7, 5, 0.1, 0.9, 1.0, 0.5, s, d, 0, 0], k2);
     }
   }
+  // MUMBAI : les animaux des rues, tracés au rayon : ils flânent de quelques mètres autour de leur place, ou dorment
+  for (const A of world.animaux) {
+    if (A.s < p.s - 40 || A.s > p.s + 160) continue;
+    const marche = !A.couche, u = time * (A.esp === 9 ? 0.06 : 0.11) / (A.amp / 4) + A.ph * 6.28;
+    const s = A.s + (marche ? Math.sin(u) * A.amp : 0), dir = marche ? (Math.cos(u) >= 0 ? 1 : -1) : A.f, b = world.road.at(s, tA);
+    const v = marche ? Math.abs(Math.cos(u)) * (A.esp === 9 ? 0.6 : 1.0) : 0;
+    drawList.push({ s, d: A.d, y: A.y + 0.001, heading: b.th + (dir < 0 ? Math.PI : 0) + (A.couche ? (A.ph - 0.5) * 1.2 : 0), yawRel: 0, roll: 0, pitch: 0, wheel: 0, brake: 0, steer: 0, v, hero: 0,
+      paint: A.c1, paint2: A.c2, stripes: 0, th: b.th, shape: [A.esp, A.couche, A.ph], len: 1, ech: 1 });
+  }
   // MUMBAI : la Porte de l'Inde, tracée au rayon, sur son esplanade, l'arche face à la route
   { const G = gateS(p.s);
     if (Math.abs(G - p.s) < 1500) { const b = world.road.at(G, tA);
@@ -986,7 +995,7 @@ function render() {
   const pr = fsPass(P.comp, T.ldr, T.ldr.w, T.ldr.h);
   pr.set('uScene', 0).set('uBloom', 1).set('uVP', vpt[2] > 0 ? vpt[0] : 0.5, vpt[2] > 0 ? vpt[1] : 0.6);
   // MUMBAI : flou de vitesse adouci ; aucun dans les vues libres (exploration, cinéma, drone), où il brouillait toute la ville
-  const CMb = CAM_MODES[camMode], flouK = CMb.free || CMb.orbit || CMb.nom === 'Drone' ? 0 : 0.55;
+  const CMb = CAM_MODES[camMode], flouK = CMb.free || CMb.orbit || CMb.nom === 'Drone' ? 0 : 1.0 + 0.3 * Math.max(0, Math.min(1, (p.v - 30) / 25));      // MUMBAI : la vitesse se sent
   pr.set('uBlur', flouK * num('blur', 1) * Math.min(0.125, 0.105 * Math.pow(p.v / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? 1 : 0);
   pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE).set('uBloomK', P_BLOOM).set('uTime', time).set('uRays', num('rays', 0.045));
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
@@ -1075,16 +1084,19 @@ function tick(dt) {
 const perf = { acc: 0, n: 0, cool: 4, retry: 8, slow: 0 };
 function adapt(ms) {
   if (fixedScale > 0 || CAP) return;
+  // MUMBAI : on laisse passer le démarrage (shaders, sons et passants fabriqués) avant de juger la cadence
+  if ((perf.warm = (perf.warm || 0) + ms) < 6000) return;
   perf.acc += ms; perf.n++;
   if (perf.acc < 1000) return;
   const avg = perf.acc / perf.n;
   perf.acc = 0; perf.n = 0;
   perf.cool -= 1;
   perf.best = Math.min((perf.best || 16.7) * 1.01, avg);
-  const target = perf.best < 10.5 ? 8.34 : 16.67;          // écran 120 Hz ou 60 Hz
-  if (avg > target * 1.17) perf.slow++; else perf.slow = 0;
-  if (perf.slow >= 2 && scaleIdx < SCALES.length - 1) { scaleIdx++; allocTargets(); perf.slow = 0; perf.cool = perf.retry; perf.retry = Math.min(60, perf.retry * 2); }
-  else if (avg < target * 1.045 && perf.cool <= 0 && scaleIdx > 0) { scaleIdx--; allocTargets(); perf.cool = 6; }
+  const target = 16.67;          // MUMBAI : 60 images/s visées, même sur un écran 120 ou 144 Hz (sinon la netteté baissait pour rien)
+  if (avg > target * 1.3) perf.slow++; else perf.slow = 0;
+  const plancher = avg > 40 ? SCALES.length - 1 : (isTouch ? 3 : 2);      // en dessous de 72 % seulement si ça rame vraiment
+  if (perf.slow >= 2 && scaleIdx < plancher) { scaleIdx++; allocTargets(); perf.slow = 0; perf.cool = perf.retry; perf.retry = Math.min(20, perf.retry * 2); }
+  else if (avg < target * 1.08 && perf.cool <= 0 && scaleIdx > 0) { scaleIdx--; allocTargets(); perf.cool = 4; }
 }
 
 const fpsBox = Q.has('fps') ? document.getElementById('fps') : null;

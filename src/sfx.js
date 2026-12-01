@@ -7,7 +7,6 @@ export const COUPS = ['choc_fort_1', 'choc_fort_2', 'choc_fort_3', 'choc_moyen_1
   'tonneau_1', 'tonneau_2', 'debris', 'frein', 'passage_1', 'passage_2', 'ralenti_entree', 'ralenti_sortie', 'klaxon_1', 'klaxon_2',
   'explosion_1', 'explosion_2', 'petarade', 'carillon'];
 // grave dominant de chaque boucle de moteur (le même que la table de secours d'audio.js)
-const F0 = { moteur_ralenti: 112, moteur_bas: 112, moteur_moyen: 84, moteur_haut: 243 };
 
 let graine = 12345;
 const alea = () => { graine = (graine * 1664525 + 1013904223) >>> 0; return graine / 4294967296; };
@@ -24,30 +23,83 @@ function passeBande(d, sr, f, q) {      // biquad passe-bande
 }
 function normaliser(d, crete = 0.9) { let m = 1e-6; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] *= crete / m; }
 
-// un moteur : des explosions de cylindre à la fréquence f0, chacune un coup sourd riche en harmoniques, saturé, filtré
-function moteur(d, sr, f0, brillance, rugueux) {
-  const T = 1 / f0, H = 10, ph = [], am = [];
-  for (let h = 1; h <= H; h++) { ph.push(alea() * TAU); am.push(1 / Math.pow(h, 1.25 - brillance * 0.5)); }
-  for (let i = 0; i < d.length; i++) {
-    const t = i / sr, u = (t % T) / T;
-    let s = 0;
-    for (let h = 1; h <= H; h++) s += am[h - 1] * Math.sin(TAU * f0 * h * t + ph[h - 1]);
-    const coup = Math.exp(-u * 9) * (1 + rugueux * bruit());
-    d[i] = Math.tanh((s * 0.5 + coup * 0.9) * 1.6);
-  }
-  passeBas(d, sr, 900 + brillance * 3500);
+// Le moteur : un modèle physique à guides d'ondes (cylindres, soupapes, allumage, admission, échappement, collecteur, silencieux, sortie),
+// d'après « engine-sound-generator » d'Antonio-R1, lui-même tiré de Baldan et al., « Physically informed car engine sound synthesis » (2015).
+// Copyright (c) 2021-2022 Antonio-R1 — MIT License — https://github.com/Antonio-R1/engine-sound-generator
+// Porté ici en génération hors ligne : une boucle par régime, rendue une fois au chargement.
+class LigneRetard {
+  constructor(n) { this.d = new Float32Array(Math.max(1, n)); this.i = 0; }
+  gauche(v) { this.d[this.i] = v; if (++this.i >= this.d.length) this.i = 0; }
+  droite(v) { this.d[this.i] = v; if (--this.i < 0) this.i = this.d.length - 1; }
+  lire() { return this.d[this.i]; }
 }
+class GuideOnde {
+  constructor(n, rg, rd) { this.h = new LigneRetard(n); this.b = new LigneRetard(n); this.rg = rg; this.rd = rd; this.sg = 0; this.sd = 0; }
+  ajoute(vg, vd) {
+    const b0 = this.b.lire(), h0 = this.h.lire();
+    const refG = b0 * this.rg; this.sg = b0 * (1 - this.rg);
+    const refD = h0 * this.rd; this.sd = h0 * (1 - this.rd);
+    this.h.droite(vg + refG); this.b.gauche(vd + refD);
+  }
+}
+class PasseBas1 { constructor(f, sr) { const w = TAU * f / sr; this.a = w / (w + 1); this.y = 0; } f(x) { this.y += this.a * (x - this.y); return this.y; } }
+class Cylindre {
+  constructor(sc) {
+    this.cyl = new GuideOnde(Math.round(10 * sc), 0.75, 0.75);
+    this.adm = new GuideOnde(Math.round(100 * sc), 0.01, 0.25);
+    this.ech = new GuideOnde(Math.round(100 * sc), 0.95, 0.01);
+    this.ext = new GuideOnde(Math.round(100 * sc), 0.01, 0.01);
+  }
+  maj(bruitAdm, retourTuyau, x, allumage) {
+    const echap = x > 0.75 && x < 1 ? -Math.sin(4 * Math.PI * x) : 0, adm = x > 0 && x < 0.25 ? Math.sin(4 * Math.PI * x) : 0;
+    const piston = Math.cos(4 * Math.PI * x), feu = x > 0 && x < 0.5 * allumage ? Math.sin(TAU * x / allumage) : 0;
+    const rA = 0.25 * adm + 0.95 * (1 - adm), rE = 0.25 * echap + 0.95 * (1 - echap);
+    this.adm.rd = rA; this.cyl.rg = rA; this.ech.rg = rE; this.cyl.rd = rE;
+    const amp = piston * 1.5 + feu * 5.0;
+    const extG = this.ext.sg, cylG = this.cyl.sg, cylD = this.cyl.sd, admD = this.adm.sd;
+    this.ext.ajoute(this.ech.sd, retourTuyau);
+    this.ech.ajoute(cylD, extG);
+    this.cyl.ajoute(amp + admD * (1 - this.adm.rd), extG * (1 - this.ech.rg));
+    this.adm.ajoute(bruitAdm * adm, cylG * (1 - this.adm.rd));
+  }
+}
+function moteur(d, sr, rpm, nCyl = 4) {
+  const sc = sr / 44100, C = [];
+  for (let i = 0; i < nCyl; i++) C.push(new Cylindre(sc));
+  const tuyau = new GuideOnde(Math.round(128 * sc), 0.1, 0.1), sortie = new GuideOnde(Math.max(1, Math.round(5 * sc)), 0.01, 0.01);
+  const silencieux = [10, 15, 20, 25].map(n => new GuideOnde(Math.round(n * sc), 0, 0.25));
+  let silG = 0, silD = 0, tour = 0;
+  const lpAdm = new PasseBas1(11000, sr), lpVil = new PasseBas1(75, sr), lpBloc = new PasseBas1(125, sr), inv = 1 / nCyl;
+  for (let i = 0; i < d.length; i++) {
+    const bruitAdm = lpAdm.f(bruit()), vil = lpVil.f(0.25 * alea());
+    let bloc = 0, admS = 0, entreeTuyau = 0;
+    for (let c = 0; c < nCyl; c++) { C[c].maj(bruitAdm, tuyau.sg, (tour + c * (inv + vil)) % 1, 0.016); bloc += C[c].cyl.sd; admS += C[c].adm.sg; entreeTuyau += C[c].cyl.sd; }
+    tour += rpm / 120 / sr; if (tour > 1) tour -= 1;
+    tuyau.ajoute(entreeTuyau, silG);
+    sortie.ajoute(silD, 0);
+    const out = sortie.sd;
+    // le silencieux : quatre chambres en parallèle
+    const e1 = tuyau.sd / 4, e2 = sortie.sg / 4;
+    silG = 0; silD = 0;
+    for (const g of silencieux) { silG += g.sg; silD += g.sd; g.ajoute(e1, e2); }
+    d[i] = lpBloc.f(bloc) * 0.9 + admS * 0.35 + out * 1.4;
+  }
+  // un peu de corps : un grave chaud, des aigus adoucis (moins agressif à l'oreille)
+  passeHaut(d, sr, 35); passeBas(d, sr, 3800);
+}
+// régime de chaque boucle (tr/min) et la hauteur que le jeu lui associe (audio.js : 95 Hz × (régime / 900)^0,765)
+export const REGIMES = { moteur_ralenti: 850, moteur_bas: 1600, moteur_moyen: 3200, moteur_haut: 5600 };
+export const HAUTEURS = Object.fromEntries(Object.entries(REGIMES).map(([k, r]) => [k, 95 * Math.pow(r / 900, 0.765)]));
 
 function synth(nom, sr) {
   const boucle = BOUCLES.includes(nom);
-  const f0 = F0[nom];
-  // les boucles de moteur durent un nombre entier de périodes, pour se raccorder sans clic
-  const dur = f0 ? Math.round(1.6 * f0) / f0 : boucle ? 2.4 : ({ explosion_1: 2.6, explosion_2: 3.0, tonneau_1: 1.4, tonneau_2: 1.8, debris: 1.2, passage_1: 1.2, passage_2: 1.4,
+  const rpm = REGIMES[nom];
+  const dur = rpm ? 3.0 : boucle ? 2.4 : ({ explosion_1: 2.6, explosion_2: 3.0, tonneau_1: 1.4, tonneau_2: 1.8, debris: 1.2, passage_1: 1.2, passage_2: 1.4,
     ralenti_entree: 1.6, ralenti_sortie: 0.9, klaxon_1: 0.7, klaxon_2: 0.9, verre_1: 1.0, verre_2: 1.2, carillon: 1.6, frein: 0.9, petarade: 0.5 }[nom] || 0.8);
   const n = Math.floor(dur * sr), d = new Float32Array(n);
   const t = (i) => i / sr;
   graine = [...nom].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
-  if (f0) moteur(d, sr, f0, nom === 'moteur_haut' ? 0.9 : nom === 'moteur_moyen' ? 0.55 : nom === 'moteur_bas' ? 0.35 : 0.15, nom === 'moteur_ralenti' ? 0.6 : 0.35);
+  if (rpm) moteur(d, sr, rpm);
   else if (nom === 'vent_route') { for (let i = 0; i < n; i++) d[i] = bruit(); passeBas(d, sr, 700); passeHaut(d, sr, 60); for (let i = 0; i < n; i++) d[i] *= 0.8 + 0.2 * Math.sin(TAU * t(i) / dur * 3); }
   else if (nom === 'crissement') { for (let i = 0; i < n; i++) d[i] = bruit() * 0.5 + Math.sin(TAU * (1050 + 60 * Math.sin(TAU * 7 * t(i))) * t(i)) * 0.6; passeBande(d, sr, 1500, 2.5); }
   else if (nom === 'raclement') { for (let i = 0; i < n; i++) d[i] = bruit() * (0.6 + 0.4 * Math.abs(Math.sin(TAU * 23 * t(i) + bruit() * 0.3))); passeBande(d, sr, 2600, 1.5); }

@@ -292,6 +292,7 @@ const vec3 PAL[12] = vec3[12](vec3(0.07, 0.92, 1.0), vec3(0.93, 0.78, 0.95), vec
   vec3(0.12, 0.85, 0.95), vec3(0.27, 0.70, 0.80), vec3(0.56, 0.78, 0.80), vec3(0.95, 0.70, 1.0), vec3(0.0, 0.88, 0.85),
   vec3(0.78, 0.60, 0.75), vec3(0.10, 0.90, 1.0), vec3(0.66, 0.65, 0.60));
 vec3 inde(vec3 t){
+  if (uGen > 0.5) return t;      // MUMBAI : un personnage fabriqué par le code est déjà peint et habillé : on n'y touche pas
   vec3 h = rgb2hsv(t);
   float wh = max(smoothstep(0.0, 0.015, h.x) * (1.0 - smoothstep(0.10, 0.13, h.x)), smoothstep(0.95, 0.985, h.x));
   float skin = wh * smoothstep(0.12, 0.20, h.y) * (1.0 - smoothstep(0.55, 0.68, h.y)) * smoothstep(0.30, 0.42, h.z);

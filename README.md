@@ -56,6 +56,8 @@ The original Low Sun repository ships 3D characters (`persos/`), a car model (`c
 
 - **Pedestrians** (`src/persos_gen.js`): eight 3D Indian characters built and animated in code, in the same baked-walk and ragdoll format as the originals: kurta-pyjama, saree with pallu, salwar kameez with dupatta, office shirt, t-shirt and jeans, lungi, a saree with the pallu over the head, a dabbawala with a Gandhi cap.
 - **Sound effects** (`src/sfx.js`): engine loops, wind, tyre squeal, scrape, the sea-front ambience, steam, fire, crashes, glass, rollovers, debris, brakes, fly-bys, slow-motion swooshes, Indian two-tone horns, explosions, backfire and the chime, all synthesised at load time.
+- **Engine sound** (`src/sfx.js`): a physical waveguide model of a 4-cylinder engine (valves, ignition, intake, exhaust, muffler), ported from [engine-sound-generator](https://github.com/Antonio-R1/engine-sound-generator) by Antonio-R1 (MIT, © 2021-2022 Antonio-R1), based on Baldan et al., *Physically informed car engine sound synthesis* (2015).
+- **Street animals**: stray dogs, goats and zebu cows, ray-traced.
 - **Radio** (`src/raga.js`): Indian music synthesised live.
 - **Player car**: the ray-traced Premier Padmini (the original coupé model is not used).
 
@@ -66,3 +68,4 @@ Ajzz's voice lines in `sons/ajzz/` were generated with Microsoft Edge's neural t
 ## Licence
 
 The code is released under the MIT licence, see `LICENSE`. Original code © 2026 Lovis Odin; Mumbai modifications © 2026 their contributors, under the same licence.
+The engine-sound model in `src/sfx.js` is adapted from engine-sound-generator, Copyright (c) 2021-2022 Antonio-R1, MIT licence.

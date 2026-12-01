@@ -60,8 +60,8 @@ export function genre(c) {
   let g;
   if (AUTO_K.includes(k)) g = 'auto';
   else if (c.paint === 0 || c.paint === 2 || c.paint === 6) g = 'taxi';
-  else if ((k === 3 || k === 19) && c.dir > 0 && c.d > 4 && !c.cross) g = 'bail';
-  else g = ['nano', 'maruti', 'ambassador', 'moderne', 'nano', 'moderne'][(k * 7) % 6];
+  else if ((k === 3 || k === 19 || k === 7 || k === 23) && c.dir > 0 && c.d > 4 && !c.cross) g = 'bail';
+  else g = ['nano', 'maruti', 'ambassador', 'nano', 'nano', 'moderne'][(k * 7) % 6];
   return (c._g = g);
 }
 export function zone(s) { const z = ((s % LOOP) + LOOP) % LOOP; return z < 1100 ? 'np' : z < 4300 ? 'md' : z < 5300 ? 'ch' : 'co'; }
@@ -337,6 +337,7 @@ export class World {
     this.people = new Float32Array(MAXPPL * 8); this.nPeople = 0;
     this.cards = new Float32Array(MAXCARD * 8); this.nCards = 0;
     this.builtS = -1e9; this.builtT = -1e9; this.sStart = 0; this.sEnd = 0;
+    this.animaux = [];
     this.p = { s: 40, d: 1.95, v: 21, yaw: 0, steer: 0, roll: 0, pitch: 0, wheel: 0, brake: 0, acc: 0, alat: 0, scrape: 0 };
     this.traffic = [];
     this.trng = mulberry32(99);
@@ -700,7 +701,7 @@ export class World {
       }
     }
     // décor instancié
-    this.nBoxes = 0; this.nPalms = 0; this.nPeople = 0; this.nCards = 0;
+    this.nBoxes = 0; this.nPalms = 0; this.nPeople = 0; this.nCards = 0; this.animaux = [];      // MUMBAI : animaux
     /* >>> CASSE */ if (this.casse) this.casse.debut(); /* <<< CASSE */
     const b0 = Math.floor(sStart / CFG.block), b1 = Math.floor(sEnd / CFG.block);
     for (let b = b0; b <= b1; b++) { this.genLeft(b); this.genRight(b); }
@@ -975,6 +976,9 @@ export class World {
       this.addPerson(s2, -11.0, y, 1.62, rng(), 0);
       for (let k = 0; k < 2; k++) this.addPerson(s2 - 0.8 + k * 1.4, -9.2, y, 1.55 + rng() * 0.3, rng(), 0);
     }
+    // chiens errants sur le trottoir, une chèvre attachée près des vendeurs de temps en temps
+    for (let i = 0, n = Math.floor(rng() * 2.6); i < n; i++) { const s2 = S0 + 10 + rng() * 100; this.animal(7, s2, -9.2 - rng() * 2.6, this.curbH(s2), rng, rng() < 0.5 ? 1 : -1); }
+    if (rng() < 0.3 && zg > 120) { const s2 = S0 + 10 + rng() * 100; this.animal(8, s2, -11.6, this.curbH(s2), rng, rng() < 0.5 ? 1 : -1); }
     // une vache sur le trottoir, un bloc sur trois
     if (rng() < 0.33 && zg > 120) { const s2 = S0 + 20 + rng() * 80; if (Math.abs(s2 - crossS) > 14) this.vache(s2, -10.8, this.curbH(s2), rng, rng() < 0.5 ? 1 : -1); }
     // cocotiers le long du trottoir côté ville
@@ -1097,6 +1101,9 @@ export class World {
       const d = z === 'ch' ? 30 + rng() * 25 : 10.5 + rng() * 6;
       this.vache(s, d, z === 'ch' ? beachY(d) : 0.16, rng, rng() < 0.5 ? 1 : -1);
     }
+    // chiens sur la promenade, chèvres sur le sable de Chowpatty
+    for (let i = 0, n = Math.floor(rng() * 2.2); i < n; i++) { const s = S0 + 8 + rng() * 104; if (!pres(s)) this.animal(7, s, 10 + rng() * 7, 0.16, rng, rng() < 0.5 ? 1 : -1); }
+    if (z === 'ch') for (let i = 0; i < 2; i++) { const s = S0 + rng() * CFG.block, d = 28 + rng() * 25; this.animal(8, s, d, beachY(d), rng, rng() < 0.5 ? 1 : -1); }
     // cerfs-volants au-dessus de la baie
     if (rng() < 0.5) {
       const nk = 1 + Math.floor(rng() * 2);
@@ -1137,58 +1144,21 @@ export class World {
     for (let i = 0; i < 3; i++) this.koli(G - 50 + rng() * 100, 110 + rng() * 120, [[0.05, 0.22, 0.55], [0.55, 0.12, 0.05], [0.08, 0.40, 0.25]][i], b + i);
   }
 
-  // MUMBAI : une vache zébu, en boîtes : bosse, fanon, cornes peintes en orange, guirlande de soucis ; debout ou couchée. f : sens (+1 / -1 le long de la route)
-  vache(s, d, y, rng, f) {
-    const col = [[0.80, 0.78, 0.72], [0.62, 0.60, 0.56], [0.42, 0.28, 0.17], [0.86, 0.84, 0.78]][Math.floor(rng() * 4)], fonce = col.map(c => c * 0.55);
-    const couche = rng() < 0.35, h = couche ? -0.55 : 0;
-    /* >>> CASSE */ this.objet('vache', s, d); /* <<< CASSE */
-    this.addBox(s, d, y + 0.75 + h, 1.7, 0.78, 0.62, 6, col, rng());
-    this.addBox(s + 0.45 * f, d, y + 1.5 + h, 0.42, 0.26, 0.42, 6, col, 0.5);
-    this.addBox(s + 0.95 * f, d, y + 0.92 + h, 0.36, 0.58, 0.32, 6, col, 0.5);
-    this.addBox(s + 1.22 * f, d, y + 1.16 + h, 0.52, 0.32, 0.28, 6, col, 0.5);
-    this.addBox(s + 1.50 * f, d, y + 1.14 + h, 0.14, 0.20, 0.24, 6, fonce, 0.5);
-    for (const o of [-0.12, 0.12]) {
-      this.addBox(s + 1.12 * f, d + o, y + 1.46 + h, 0.08, 0.26, 0.06, 6, [0.85, 0.30, 0.03], 0.5);
-      this.addBox(s + 1.14 * f, d + o * 1.9, y + 1.34 + h, 0.10, 0.06, 0.18, 6, col, 0.5);
-    }
-    this.addBox(s + 0.98 * f, d, y + 1.12 + h, 0.40, 0.08, 0.40, 6, [0.95, 0.42, 0.02], 0.5);
-    if (rng() < 0.3) this.addBox(s, d, y + 1.52 + h, 1.0, 0.04, 0.70, 6, UMB[Math.floor(rng() * UMB.length)], 0.5);      // étoffe brodée sur le dos
-    this.addBox(s - 0.88 * f, d, y + 0.62 + h, 0.05, 0.75, 0.05, 6, col, 0.5);
-    if (!couche) for (const a of [-0.6, 0.6]) for (const o of [-0.2, 0.2]) this.addBox(s + a, d + o, y, 0.13, 0.78, 0.13, 6, col, 0.5);
-    /* >>> CASSE */ this.objet(); /* <<< CASSE */
-  }
-
-  // MUMBAI : la surprise. Un cortège de Ganpati Visarjan prend le carrefour : idole géante de Ganesh sur un camion décoré de soucis,
-  // danseurs, joueurs de dhol, drapeaux safran, nuages de gulal. Le feu passe au rouge pour le boulevard ; l'idole ne se casse pas.
-  genVisarjan(S) {
-    const rng = mulberry32(S | 0), f = 1;      // ds < 0 : vers -s, le côté d'où arrive la voiture ; l'idole lui fait face
-    const PEAU = [0.80, 0.34, 0.14], ROUGE = [0.55, 0.03, 0.03], OR = [0.86, 0.60, 0.10], ROSE = [0.85, 0.30, 0.45], SOUCI = [0.98, 0.45, 0.02], BLANC = [0.90, 0.88, 0.82];
-    const box = (ds, dd, y, sx, sy, sz, col, st = 6) => this.addBox(S + ds * f, dd, y, sx, sy, sz, st, col, 0.5);
-    // le camion : cabine, plateau, jupe de tissu rose, guirlandes de soucis, roues
-    const CAB = [0.78, 0.48, 0.08];
-    box(-6.0, 0, 0.45, 1.2, 0.9, 2.2, CAB); box(-4.9, 0, 0.45, 1.6, 2.1, 2.4, CAB); box(-5.72, 0, 1.45, 0.06, 0.9, 2.1, [0.10, 0.14, 0.18], 11); box(-4.9, 0, 2.55, 1.7, 0.08, 2.5, [0.9, 0.9, 0.85]);
-    for (const o of [-0.8, 0.8]) box(-6.62, o, 0.85, 0.05, 0.2, 0.3, [1.0, 0.95, 0.8], 5);
-    box(0.6, 0, 0.55, 8.4, 0.75, 2.8, [0.35, 0.30, 0.26]); box(0.6, 0, 0.3, 8.6, 1.0, 2.9, ROSE);
-    for (let i = 0; i < 12; i++) box(-3.4 + i * 0.75, 1.46, 0.9 + 0.25 * Math.sin(i), 0.32, 0.32, 0.12, SOUCI);
-    for (let i = 0; i < 12; i++) box(-3.4 + i * 0.75, -1.46, 0.9 + 0.25 * Math.sin(i), 0.32, 0.32, 0.12, SOUCI);
-    for (const a of [-4.6, -1.0, 3.6]) for (const o of [-1.3, 1.3]) box(a, o, 0, 0.9, 0.9, 0.3, [0.03, 0.03, 0.03]);
-    // (l'idole elle-même est tracée au rayon : main.js, sh_car.js mapIdole)
-    // les drapeaux safran, les guirlandes lumineuses, les nuages de gulal suspendus
-    for (const [a, o] of [[-3.5, 1.5], [-3.5, -1.5], [4.4, 1.5], [4.4, -1.5]]) { box(a, o, 1.0, 0.08, 6.0, 0.08, [0.35, 0.25, 0.15]); box(a - 0.5, o, 6.0, 1.0, 0.7, 0.04, SOUCI); }
-    // (le gulal n'est plus dessiné en 3D : seulement la lueur colorée à l'écran, voir ui.js)
-    // la foule qui danse, les joueurs de dhol et de tasha devant le camion : intouchables (hors du registre des objets cassables)
-    const gp = this._gp; this._gp = true;
-    for (let i = 0; i < 70; i++) this.addPerson(S + (rng() - 0.5) * 34 + (rng() < 0.5 ? -9 : 9), (rng() - 0.5) * 14, 0, 1.45 + rng() * 0.42, rng(), 0);
-    for (let i = 0; i < 8; i++) {
-      const a = S - 9 - (i % 4) * 1.6, o = (i < 4 ? -1 : 1) * (2.2 + (i % 2));
-      this.addPerson(a, o, 0, 1.65, 0.11 + i * 0.07, 0);
-    }
-    this._gp = gp;
+  // MUMBAI : les animaux des rues (vache zébu, chien errant, chèvre) : notés ici, dessinés tracés au rayon par main.js.
+  // f : sens le long de la route ; ils sont couchés ou se promènent de quelques mètres autour de leur place.
+  vache(s, d, y, rng, f) { this.animal(9, s, d, y, rng, f); }
+  animal(esp, s, d, y, rng, f) {
+    if (s < this.sStart - 20 || s > this.sEnd + 20) return;
+    const pal = esp === 9 ? [[0.80, 0.78, 0.72], [0.62, 0.60, 0.56], [0.42, 0.28, 0.17], [0.86, 0.84, 0.78]]
+      : esp === 7 ? [[0.55, 0.38, 0.20], [0.70, 0.52, 0.30], [0.08, 0.07, 0.06], [0.45, 0.30, 0.16]]
+      : [[0.06, 0.055, 0.05], [0.55, 0.36, 0.20], [0.85, 0.82, 0.76]];
+    const c1 = pal[Math.floor(rng() * pal.length)], c2 = rng() < 0.4 ? pal[Math.floor(rng() * pal.length)] : c1;
+    this.animaux.push({ esp, s, d, y, f, couche: rng() < (esp === 7 ? 0.5 : 0.35) ? 1 : 0, c1, c2, ph: rng(), amp: 2 + rng() * 5 });
   }
 
   genPeople(time) {
     const G = 2400;
-    this.pietons.length = 0; this._tGen = time;
+    this.pietons.length = 0; this._tGen = time; this.tTrafic = 0;
     /* >>> CASSE */ this._gp = true; this._obj = null; /* <<< CASSE */
     const g0 = Math.floor(this.sStart / G), g1 = Math.floor(this.sEnd / G);
     for (let g = g0; g <= g1; g++) {
@@ -1217,6 +1187,21 @@ export class World {
         const s = g * G + (((u0 + sp * time) % G) + G) % G;
         if (s < this.sStart + 2 || s > this.sEnd - 2) continue;
         this.addPieton(g * 8192 + 4096 + i, s, 17.6 + rng() * 1.0, 0.16, h, seed, sp);
+      }
+    }
+    // MUMBAI : à la mumbaïte, des piétons traversent n'importe où, par petits groupes, tous les 150 m environ ; les voitures les laissent passer
+    for (let m = Math.ceil(this.sStart / 150); m * 150 <= this.sEnd; m++) {
+      const sm = m * 150 + (hashN(m * 7) - 0.5) * 60;
+      if (jctDist(sm) < 30 || hashN(m * 13) < 0.25) continue;
+      const n = 1 + Math.floor(hashN(m * 3) * 3);
+      for (let i = 0; i < n; i++) {
+        const sens = hashN(m * 5) < 0.5 ? 1 : -1, sd = hashN(m * 17 + i), periode = 40 + hashN(m * 11) * 30;
+        const u = ((time * 1.15 + sd * 2.5 + hashN(m) * periode) % periode) - 11, d0 = sens * u;
+        if (Math.abs(u) > 11) continue;      // le reste du temps, ils attendent sur le trottoir
+        const k = 950000 + m * 8 + i, n0 = this.pietons.length;
+        this.addPieton(k, sm + i * 0.9, d0, 0, 1.52 + sd * 0.32, sd, 0);
+        const e = this.pietons[this.pietons.length - 1];
+        if (this.pietons.length > n0 && e.k === k) { e.lat = 1.15 * sens; e.d0 = d0; }
       }
     }
     // MUMBAI : des piétons traversent le boulevard sur les passages zébrés, au feu rouge, dans les deux sens
@@ -1396,6 +1381,7 @@ export class World {
   // Circulation : des voitures dans nos deux files, plus lentes, qu'on rattrape et qu'on double ; celles d'en face.
   // Elles naissent au fond, hors de vue, gardent leurs distances, et ne sortent qu'une fois loin derrière.
   stepTraffic(dt) {
+    this.tTrafic = (this.tTrafic || 0) + dt;      // MUMBAI : temps écoulé depuis la dernière mise à jour des passants
     const p = this.p, T = this.traffic, rng = this.trng, FAR = 1440;
     let maxSame = p.s + 25, maxOn = p.s + 10;
     for (const c of T) { if (c.dir > 0) { if (c.s > maxSame) maxSame = c.s; } else if (c.s > maxOn) maxOn = c.s; }
@@ -1419,6 +1405,12 @@ export class World {
       // <<< CRASH
       if (genre(c) === 'bail') c.v = Math.min(c.v, 4.2);      // MUMBAI : le char à bœufs avance au pas des bœufs
       let lead = 1e9, vLead = c.v;
+      // MUMBAI : on freine pour les piétons qui traversent devant
+      for (const e of this.pietons) {
+        if (!e.lat) continue;
+        const dl = e.d0 + e.lat * (this._tGen + (this.tTrafic || 0) - e.t0), g = (e.s - c.s) * c.dir;
+        if (g > 0 && g < 45 && Math.abs(dl - c.d) < 2.2 && g - 4 < lead) { lead = Math.max(0.5, g - 4); vLead = 0; }
+      }
       for (const o of T) {
         if (o === c || o.lane !== c.lane) continue;
         const gap = (o.s - c.s) * c.dir;

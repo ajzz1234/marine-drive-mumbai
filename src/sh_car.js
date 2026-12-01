@@ -448,6 +448,94 @@ vec3 gateCol(vec3 p, vec3 n, vec3 nW, float m, vec3 R, float F, float vis, float
   return alb * lum + skyBase(R) * F * 0.04;
 }
 // <<< MUMBAI
+// >>> MUMBAI les animaux des rues, tracés au rayon : chien errant (7), chèvre (8), vache zébu (9). Repère en mètres, z vers l'avant.
+// uShape.y : 1 couché ; uShape.z : tirage (phase de marche) ; uCarState.z : vitesse de marche.
+// matières : 1 pelage (uPaint, taches uPaint2), 2 sombre (truffe, sabots, yeux), 3 cornes, 4 guirlande de soucis
+float gAnimM = 1.0;
+float patteA(vec3 q, vec3 h, vec3 f, float r0, float r1, float dos){
+  vec3 k = mix(h, f, 0.5) + vec3(0.0, 0.0, dos);
+  return min(sdCapA(q, h, k, r0), sdCapA(q, k, f, r1));
+}
+float mapAnimal(vec3 q){
+  float sp = uShape.x, lie = uShape.y;
+  bool chien = sp < 7.5, chevre = sp > 7.5 && sp < 8.5;
+  float L = chien ? 0.40 : (chevre ? 0.46 : 0.80);
+  vec3 Rb = chien ? vec3(0.115, 0.13, 0.33) : (chevre ? vec3(0.14, 0.17, 0.32) : vec3(0.30, 0.36, 0.78));
+  float by = mix(L + Rb.y * 0.55, Rb.y * 0.95, lie);
+  vec3 ax = vec3(abs(q.x), q.y, q.z);
+  float d = sdEll(q - vec3(0.0, by, 0.0), Rb);
+  d = smin(d, sdEll(q - vec3(0.0, by + Rb.y * 0.08, Rb.z * 0.62), Rb * vec3(1.05, 1.0, 0.5)), Rb.x * 0.6);
+  // le cou et la tête
+  vec3 hp = vec3(0.0, by + Rb.y * (chien ? 1.35 : (chevre ? 1.55 : 0.85)), Rb.z * (chien ? 1.30 : (chevre ? 1.25 : 1.22)));
+  if (lie > 0.5) hp = vec3(0.0, by + Rb.y * (chien ? 0.1 : 0.7), Rb.z * 1.25);
+  d = smin(d, sdCapA(q, vec3(0.0, by + Rb.y * 0.45, Rb.z * 0.70), hp - vec3(0.0, 0.0, Rb.z * 0.1), Rb.x * (chien ? 0.5 : 0.45)), Rb.x * 0.4);
+  vec3 HR = chien ? vec3(0.075, 0.075, 0.10) : (chevre ? vec3(0.055, 0.07, 0.12) : vec3(0.15, 0.17, 0.27));
+  d = smin(d, sdEll(q - hp, HR), HR.x * 0.5);
+  // le museau
+  vec3 mu = hp + vec3(0.0, -HR.y * 0.25, HR.z * 0.9);
+  d = smin(d, sdCapA(q, hp + vec3(0.0, -HR.y * 0.1, HR.z * 0.4), mu, HR.x * (chien ? 0.45 : 0.55)), 0.02);
+  // les oreilles : dressées pour le chien, pendantes pour la chèvre, à l'horizontale pour la vache
+  vec3 eo = chien ? vec3(0.048, 0.075, -0.015) : (chevre ? vec3(0.065, -0.02, -0.02) : vec3(0.17, 0.05, -0.08));
+  vec3 er = chien ? vec3(0.022, 0.048, 0.012) : (chevre ? vec3(0.016, 0.075, 0.032) : vec3(0.09, 0.035, 0.03));
+  d = smin(d, sdEll(ax - (vec3(0.0, hp.y, hp.z) + eo), er), 0.01);
+  // la bosse et le fanon du zébu
+  if (sp > 8.5) {
+    d = smin(d, sdEll(q - vec3(0.0, by + Rb.y * 0.85, Rb.z * 0.45), vec3(0.17, 0.20, 0.20)), 0.08);
+    d = smin(d, sdEll(q - vec3(0.0, by - Rb.y * 0.15, Rb.z * 0.95), vec3(0.06, 0.22, 0.14)), 0.06);
+  }
+  // la queue : enroulée pour le chien, courte et dressée pour la chèvre, longue avec sa touffe pour la vache
+  float tq = chien ? min(sdCapA(q, vec3(0.0, by + 0.04, -Rb.z), vec3(0.0, by + 0.22, -Rb.z - 0.07), 0.025), sdCapA(q, vec3(0.0, by + 0.22, -Rb.z - 0.07), vec3(0.03, by + 0.26, -Rb.z + 0.05), 0.022))
+    : (chevre ? sdCapA(q, vec3(0.0, by + 0.05, -Rb.z), vec3(0.0, by + 0.15, -Rb.z - 0.04), 0.022)
+    : min(sdCapA(q, vec3(0.0, by + 0.15, -Rb.z), vec3(0.0, by - 0.55, -Rb.z - 0.10), 0.03), sdEll(q - vec3(0.0, by - 0.62, -Rb.z - 0.11), vec3(0.05, 0.09, 0.05))));
+  d = smin(d, tq, 0.03);
+  // les pattes : en marche, elles balancent deux à deux ; couché, les antérieures s'allongent devant
+  float rr = chien ? 0.032 : (chevre ? 0.026 : 0.065), dl = 1e3;
+  if (lie > 0.5) {
+    for (int k = 0; k < 2; k++) { float sx = k == 0 ? -1.0 : 1.0;
+      dl = min(dl, sdCapA(q, vec3(sx * Rb.x * 0.55, rr, Rb.z * 0.55), vec3(sx * Rb.x * 0.5, rr, Rb.z * 1.15), rr));
+      dl = min(dl, sdEll(q - vec3(sx * Rb.x * 0.75, Rb.y * 0.45, -Rb.z * 0.55), vec3(Rb.x * 0.45, Rb.y * 0.45, Rb.z * 0.35))); }
+  } else {
+    float ph = uShape.z * 6.28 + uTime * (chien ? 8.0 : (chevre ? 6.0 : 4.2)) * min(uCarState.z, 1.2);
+    for (int k = 0; k < 4; k++) {
+      float sx = (k == 0 || k == 2) ? -1.0 : 1.0, sz = k < 2 ? 1.0 : -1.0;
+      float sw = sin(ph + float(k) * 1.5708 * 2.0 + (k == 1 || k == 2 ? 3.1416 : 0.0)) * 0.14 * L * step(0.05, uCarState.z);
+      vec3 h = vec3(sx * Rb.x * 0.6, by - Rb.y * 0.35, sz * Rb.z * 0.62), f = vec3(sx * Rb.x * 0.55, rr, sz * Rb.z * 0.62 + sw);
+      dl = min(dl, patteA(q, h, f, rr * 1.35, rr, sz > 0.0 ? -0.02 : 0.04));
+    }
+  }
+  d = smin(d, dl, rr * 0.8);
+  gAnimM = 1.0;
+  // la truffe, les yeux, les sabots
+  float sombre = length(q - mu - vec3(0.0, 0.0, HR.x * 0.35)) - HR.x * 0.38;
+  sombre = min(sombre, length(ax - vec3(HR.x * 0.78, hp.y + HR.y * 0.25, hp.z + HR.z * 0.35)) - HR.x * 0.17);
+  if (lie < 0.5 && !chien) sombre = min(sombre, max(dl, q.y - rr * 2.2));
+  if (sombre < d) { d = sombre; gAnimM = 2.0; }
+  // les cornes : petites et recourbées pour la chèvre, peintes en orange pour la vache ; la barbiche de la chèvre ; la guirlande de la vache
+  if (!chien) {
+    float co = chevre ? sdCapA(ax, vec3(0.025, hp.y + HR.y * 0.8, hp.z - 0.02), vec3(0.05, hp.y + HR.y * 1.6, hp.z - 0.11), 0.012)
+                      : sdCapA(ax, vec3(0.09, hp.y + HR.y * 0.75, hp.z - 0.06), vec3(0.19, hp.y + HR.y * 1.75, hp.z + 0.02), 0.03);
+    if (co < d) { d = co; gAnimM = 3.0; }
+    if (chevre) d = min(d, sdCapA(q, mu + vec3(0.0, -0.03, -0.03), mu + vec3(0.0, -0.11, -0.05), 0.012));
+    else { float gu = length(vec2(length(vec2(q.x, q.z - Rb.z * 0.98) * vec2(1.0, 1.3)) - 0.19, q.y - (by + Rb.y * 0.32))) - 0.045;
+      if (gu < d) { d = gu; gAnimM = 4.0; } }
+  }
+  return d;
+}
+vec3 animalCol(vec3 p, vec3 n, vec3 nW, float m, vec3 R, float F, float vis, float ndl, float ao){
+  vec3 lum = SUN_E * ndl * vis + ambient(nW) * ao;
+  vec3 col;
+  if (m < 1.5) {
+    float poil = 0.85 + 0.3 * vnoise(p.xz * 90.0 + p.y * 60.0);
+    float tache = smoothstep(0.45, 0.6, vnoise(p.xz * 6.0 + p.y * 4.0 + uShape.z * 17.0));
+    vec3 alb = mix(uPaint, uPaint2, tache) * poil;
+    alb *= mix(0.75, 1.0, smoothstep(-0.2, 0.6, n.y));
+    col = alb * lum + skyBase(R) * F * 0.03;
+  } else if (m < 2.5) col = vec3(0.02, 0.018, 0.016) * lum + skyBase(R) * F * 0.2;
+  else if (m < 3.5) col = (uShape.x > 8.5 ? vec3(0.85, 0.32, 0.04) : vec3(0.22, 0.20, 0.18)) * lum + skyBase(R) * F * 0.1;
+  else col = vec3(0.98, 0.48, 0.03) * (0.8 + 0.4 * vnoise(p.xz * 120.0)) * lum;
+  return col;
+}
+// <<< MUMBAI
 float map(vec3 p){
   // >>> CRASH zones de froissement : l'avant et l'arrière se raccourcissent, le pavillon s'affaisse
   gWz = p.z; gStep = 1.0; gShF = 0.0; gShR = 0.0;
@@ -466,7 +554,8 @@ float map(vec3 p){
   float d;
   // MUMBAI : les monuments (Porte de l'Inde, idole) ont leur propre programme, pour que le shader des voitures reste léger à compiler
 #ifdef MONUMENT
-  if (uShape.x > 5.5) { d = mapGate(p * 18.0) / 18.0; gMat = gGateM; } else { d = mapIdole(p * 6.0) / 6.0; gMat = gIdoleM; }
+  if (uShape.x > 6.5) { d = mapAnimal(p); gMat = gAnimM; }      // MUMBAI : chiens, chèvres, vaches
+  else if (uShape.x > 5.5) { d = mapGate(p * 18.0) / 18.0; gMat = gGateM; } else { d = mapIdole(p * 6.0) / 6.0; gMat = gIdoleM; }
   if (false) {
 #else
   if (uShape.x > 3.5) { d = mapAuto(p); gMat = gAutoM; } else {      // MUMBAI : l'auto-rickshaw
@@ -1004,7 +1093,8 @@ void main(){
 
 #ifdef MONUMENT
   if (true) {
-    if (uShape.x > 5.5) col = gateCol(p, n, nW, m, R, F, vis, ndl, mix(0.4, 1.0, aoS)); else col = idoleCol(p, n, nW, m, R, F, vis, ndl, aoY, sunSpec);
+    if (uShape.x > 6.5) col = animalCol(p, n, nW, m, R, F, vis, ndl, mix(0.4, 1.0, aoS));
+    else if (uShape.x > 5.5) col = gateCol(p, n, nW, m, R, F, vis, ndl, mix(0.4, 1.0, aoS)); else col = idoleCol(p, n, nW, m, R, F, vis, ndl, aoY, sunSpec);
   } else if (false) {
 #else
   if (uShape.x > 3.5) {
