@@ -5,6 +5,7 @@
 import { Program } from './glx.js';
 import { HEAD, COMMON } from './sh_common.js';
 import { genererPerso } from './persos_gen.js';
+import { habiller } from './habits.js';
 
 const NOMS = ['lin', 'robe', 'coureur', 'blouse', 'chemise', 'sport', 'casquette', 'veste'];
 export const PORTEE = 78;          // au-delà, les silhouettes plates prennent le relais
@@ -382,8 +383,8 @@ export class Pietons3d {
   async charger(base, nom, i) {
     const gl = this.gl;
     // MUMBAI : sans le fichier du personnage d'origine (dépôt public) ou avec ?persos=inde, un passant indien fabriqué par le code
-    // MUMBAI : par défaut, les passants indiens fabriqués par le code ; les personnages scannés d'origine seulement avec ?persos=scan
-    const r = new URLSearchParams(location.search).get('persos') !== 'scan' ? null : await fetch(base + nom + '.bin').catch(() => null);
+    // MUMBAI : par défaut, les personnages scannés d'origine habillés à l'indienne ; ?persos=inde pour les passants fabriqués par le code
+    const r = new URLSearchParams(location.search).get('persos') === 'inde' ? null : await fetch(base + nom + '.bin').catch(() => null);
     if (!r || !r.ok) return this.monter(i, nom, genererPerso(i));
     const buf = await r.arrayBuffer();
     const dv = new DataView(buf);
@@ -409,7 +410,9 @@ export class Pietons3d {
     // <<< MANNEQUIN
     const img = new Image();
     await new Promise((ok, ko) => { img.onload = ok; img.onerror = () => ko(new Error('texture du passant ' + nom)); img.src = base + nom + '.jpg'; });
-    return this.monter(i, nom, { nV, nT, nP, lo, hi, pos, nrm, uv, idx, sq, osV, poidsV, canvas: img });
+    const D = { nV, nT, nP, lo, hi, pos, nrm, uv, idx, sq, osV, poidsV, canvas: img };
+    let H = D; try { H = habiller(nom, D); } catch (e) { console.warn('habits', nom, e); }
+    return this.monter(i, nom, H);
   }
 
   // Envoie un personnage à la carte graphique : poses (VAT), normales, UV, triangles, os et poids, texture.
@@ -451,7 +454,7 @@ export class Pietons3d {
     }
     // <<< MANNEQUIN
     gl.bindVertexArray(null);
-    this.types[i] = { nom, va, ib, inst, n: 0, vat, tex, lo, hi, nP, nIdx: nT * 3, gen: !!D.canvas.getContext };
+    this.types[i] = { nom, va, ib, inst, n: 0, vat, tex, lo, hi, nP, nIdx: nT * 3, gen: D.gen ?? !!D.canvas.getContext };
     /* >>> MANNEQUIN */ this.types[i].sq = sq; /* <<< MANNEQUIN */
   }
 
