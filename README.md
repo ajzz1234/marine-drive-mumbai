@@ -3,9 +3,9 @@
 A sunset driving and crash game set on Mumbai's Marine Drive, running in a browser tab.
 Drive a kaali-peeli Premier Padmini along the Queen's Necklace, from Nariman Point past the Art Deco row and Girgaon Chowpatty to the Gateway of India, weaving through auto-rickshaws, taxis, Nanos, Ambassadors and bullock carts.
 
-> **Based on [Low Sun](https://github.com/lovisdotio/low-sun) by [Lovis Odin](https://github.com/lovisdotio)** (MIT licence).
+> **Based on Low Sun by [Lovis Odin](https://github.com/lovisdotio)** (MIT licence; the original repository, github.com/lovisdotio/low-sun, is no longer public).
 > The engine, renderer, physics, crash system and most of the code are his work. This project is a fork that re-themes the game to Mumbai.
-> Play the original: https://low-sun-five.vercel.app
+> The original game: https://low-sun-five.vercel.app
 
 ## What this fork adds
 
@@ -52,18 +52,18 @@ then open `http://localhost:8000`.
 
 ## About the assets
 
-The original Low Sun repository ships 3D characters (`persos/`), a car model (`car/`) and sound effects, music and voice (`sons/`). Those assets are **not** covered by the MIT licence and their author asks that they not be reused elsewhere, so **they are not included here**. Everything they did is replaced by code in this repository, with no downloads and no third-party licences:
+**Sounds, music and 3D characters from Low Sun are used with the permission of their author, Lovis Odin.**
+They are not covered by the MIT licence: the sound effects in `sons/` (engine, impacts, glass, skids, horns, explosions), the radio music in `sons/radio/` (the "Low Sun FM" station) and the eight scanned pedestrian characters in `persos/` remain © Lovis Odin. Ask him before reusing them anywhere else.
 
-- **Pedestrians** (`src/persos_gen.js`): eight 3D Indian characters built and animated in code, in the same baked-walk and ragdoll format as the originals: kurta-pyjama, saree with pallu, salwar kameez with dupatta, office shirt, t-shirt and jeans, lungi, a saree with the pallu over the head, a dabbawala with a Gandhi cap.
-- **Sound effects** (`src/sfx.js`): engine loops, wind, tyre squeal, scrape, the sea-front ambience, steam, fire, crashes, glass, rollovers, debris, brakes, fly-bys, slow-motion swooshes, Indian two-tone horns, explosions, backfire and the chime, all synthesised at load time.
-- **Engine sound** (`src/sfx.js`): a physical waveguide model of a 4-cylinder engine (valves, ignition, intake, exhaust, muffler), ported from [engine-sound-generator](https://github.com/Antonio-R1/engine-sound-generator) by Antonio-R1 (MIT, © 2021-2022 Antonio-R1), based on Baldan et al., *Physically informed car engine sound synthesis* (2015).
-- **Street animals**: stray dogs, goats and zebu cows, ray-traced.
-- **Radio** (`src/raga.js`): Indian music synthesised live.
-- **Player car**: the ray-traced Premier Padmini (the original coupé model is not used).
+If those files are missing, the game falls back to replacements made in code in this repository:
 
-If you have the original assets for your own local play, dropping `persos/` and the `sons/*.mp3` files with `sons/sons.json` into the folder makes the game use them instead; add `?persos=inde` to keep the Indian characters.
+- **Pedestrians** (`src/persos_gen.js`): eight Indian characters built and animated in code (kurta-pyjama, saree with pallu, salwar kameez, office, jeans, lungi, dabbawala). Add `?persos=inde` to the address to use them even when the originals are present.
+- **Sound effects** (`src/sfx.js`): all effects synthesised at load time, with the engine from a physical waveguide model adapted from [engine-sound-generator](https://github.com/Antonio-R1/engine-sound-generator) by Antonio-R1 (MIT, © 2021-2022 Antonio-R1), based on Baldan et al., *Physically informed car engine sound synthesis* (2015).
+- **Radio** (`src/raga.js`): five beat-driven stations with Indian melodies, synthesised live.
 
-Ajzz's voice lines in `sons/ajzz/` were generated with Microsoft Edge's neural text-to-speech voices (hi-IN Madhur, mr-IN Manohar) through the `edge-tts` tool. Check Microsoft's terms before any commercial use.
+Not used and not included: the original coupe model (the player drives a ray-traced Premier Padmini) and the original English voice (replaced by Ajzz).
+
+Ajzz's voice lines in `sons/ajzz/` were generated with [AI4Bharat Indic Parler-TTS](https://huggingface.co/ai4bharat/indic-parler-tts) (Apache-2.0), voices Rohit (Hindi) and Sanjay (Marathi).
 
 ## Licence
 

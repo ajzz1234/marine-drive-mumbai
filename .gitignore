@@ -3,13 +3,10 @@
 .env*
 node_modules
 
-# Original Low Sun assets: not MIT-licensed, kept out of this public repository (see README, "About the assets")
-persos/
+# Original Low Sun assets used with the author's permission: sounds (sons/*.mp3, sons/sons.json), radio music (sons/radio/)
+# and 3D characters (persos/). Not used, so not published: the coupe model, the English voice lines and the preview image.
 car/
 apercu.jpg
-sons/*.mp3
-sons/sons.json
-sons/radio/
 sons/voix/
 
 # local tooling

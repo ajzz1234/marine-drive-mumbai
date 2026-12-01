@@ -57,11 +57,12 @@ export class Sound {
     this.charger().catch(e => console.warn('sons : ' + e));
     // radio de bord : un autoradio (pas d'extrêmes), lancé dans le geste lui-même, sinon les téléphones refusent
     // MUMBAI : la radio joue de la musique indienne synthétisée en direct (raga, tala, tabla, sitar, bansuri, dhol)
-    if (this.radioOn) {
+    if (true) {      // MUMBAI : la radio est toujours montée ; « musique coupée » ne fait que la rendre muette
       const rhp = ctx.createBiquadFilter(); rhp.type = 'highpass'; rhp.frequency.value = 50;
       this.radioLP = ctx.createBiquadFilter(); this.radioLP.type = 'lowpass'; this.radioLP.frequency.value = 14000; this.radioLP.Q.value = 0.5;
       this.radioG = ctx.createGain(); this.radioG.gain.value = 0;
       rhp.connect(this.radioLP); this.radioLP.connect(this.radioG); this.radioG.connect(this.master);
+      this.rhp = rhp;
       this.radioInd = new RadioIndienne(ctx, rhp);
       this.radioI = Math.floor(Math.random() * MORCEAUX.length);
       this.radioJoue(this.radioI);
@@ -69,13 +70,34 @@ export class Sound {
     }
   }
 
+  // MUMBAI : six stations : les cinq morceaux rythmés fabriqués en direct, et « Low Sun FM », les vrais morceaux du jeu d'origine
+  // (funk et disco de Lovis Odin, utilisés avec sa permission), lus en flux à la suite.
   radioJoue(i) {
     if (!this.radioInd) return;
-    this.radioI = ((i % MORCEAUX.length) + MORCEAUX.length) % MORCEAUX.length;
+    const N = MORCEAUX.length + 1;
+    this.radioI = ((i % N) + N) % N;
+    if (this.radioI === MORCEAUX.length) { this.radioInd.arreter(); this.origineJoue(this.origI || 0); return; }
+    if (this.radioEl) this.radioEl.pause();
     const titre = this.radioInd.jouer(this.radioI);
     if (this.onRadio) this.onRadio(titre, STATION);
   }
-  radioSuivant() { if (this.radioInd && this.radioOn) this.radioJoue(this.radioI + 1); }
+  origineJoue(k) {
+    if (!this.radioEl) {
+      const el = this.radioEl = new Audio();
+      el.preload = 'auto';
+      this.ctx.createMediaElementSource(el).connect(this.rhp);
+      el.addEventListener('ended', () => { if (this.radioI === MORCEAUX.length) this.origineJoue(this.origI + 1); });
+    }
+    this.origI = ((k % RADIO.length) + RADIO.length) % RADIO.length;
+    this.radioEl.src = 'sons/radio/' + RADIO[this.origI][0] + '.mp3';
+    const p = this.radioEl.play(); if (p && p.catch) p.catch(() => {});
+    if (this.onRadio) this.onRadio(RADIO[this.origI][1], 'Low Sun FM');
+  }
+  radioSuivant() {
+    if (!this.radioInd || !this.radioOn) return;
+    if (this.radioI === MORCEAUX.length && this.origI < RADIO.length - 1) this.origineJoue(this.origI + 1);      // sur Low Sun FM, R passe au morceau suivant
+    else this.radioJoue(this.radioI + 1);
+  }
 
   async charger() {
     const ctx = this.ctx;

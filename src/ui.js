@@ -100,8 +100,8 @@ pret(() => {
 
   // ---- la radio : les stations de Marine Drive FM, ou votre musique depuis YouTube (lien de vidéo ou de playlist)
   const snd = window.game.sound, rmenu = $('radiomenu'), rbtn = $('radiobtn'), ytbox = $('ytbox');
-  const STATIONS = ['Mumbai Nights · Desi Hip-Hop', 'Dhol Trap · Ganpati Drop', 'Chowpatty Dance · Bollywood Club', 'Bhangra Bounce', 'Lo-fi Chai · Marine Drive'];
-  const ICR = ['headphones', 'celebration', 'nightlife', 'music_note', 'coffee'];
+  const STATIONS = ['Mumbai Nights · Desi Hip-Hop', 'Dhol Trap · Ganpati Drop', 'Chowpatty Dance · Bollywood Club', 'Bhangra Bounce', 'Lo-fi Chai · Marine Drive', 'Low Sun FM · original funk & disco'];
+  const ICR = ['headphones', 'celebration', 'nightlife', 'music_note', 'coffee', 'album'];
   const lire = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } };
   let yt = false, coupe = lire('md_musique') === 'off';
