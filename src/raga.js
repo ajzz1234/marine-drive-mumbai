@@ -17,12 +17,19 @@ const TALAS = {
   keherwa:  { mat: 8,  bols: 'D G N T N K Dh N' },
   dadra:    { mat: 6,  bols: 'D Dh N D T N' },
 };
+// MUMBAI : des morceaux qui bougent : une vraie boîte à rythmes (grosse caisse, caisse claire, claps, charleston, basse 808)
+// sous les mélodies indiennes. Motifs sur 16 doubles-croches : x coup fort, o coup léger, . silence.
 export const MORCEAUX = [
-  { titre: 'Raag Yaman · Sitar & Tabla', raga: 'yaman', tala: 'teentaal', bpm: 92, lead: 'sitar', tanpura: true },
-  { titre: 'Bambai Dhol Tasha', raga: 'bilawal', tala: 'keherwa', bpm: 128, lead: 'harmonium', dhol: true },
-  { titre: 'Raag Bhimpalasi · Bansuri', raga: 'bhimpalasi', tala: 'teentaal', bpm: 76, lead: 'bansuri', tanpura: true },
-  { titre: 'Koli Geet · Dariya Kinare', raga: 'pahadi', tala: 'dadra', bpm: 150, lead: 'shehnai', dholki: true },
-  { titre: 'Cutting Chai Lo-fi · Kafi', raga: 'kafi', tala: 'keherwa', bpm: 84, lead: 'sitar', tanpura: true, lofi: true },
+  { titre: 'Mumbai Nights · Desi Hip-Hop', raga: 'kafi', bpm: 92, lead: 'sitar', swing: 0.12,
+    kick: 'x.....x...x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xo', basse: [0, 0, 3, 5], accords: true },
+  { titre: 'Dhol Trap · Ganpati Drop', raga: 'bilawal', bpm: 140, lead: 'shehnai', trap: true,
+    kick: 'x......x..x.....', snare: '........x.......', hat: 'xxxxxxxxxxxxxxxx', basse: [0, 0, 7, 5], dhol: true },
+  { titre: 'Chowpatty Dance · Bollywood Club', raga: 'bilawal', bpm: 124, lead: 'bansuri',
+    kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..o...o...o...o.', basse: [0, 9, 5, 7], accords: true, contre: true },
+  { titre: 'Bhangra Bounce', raga: 'pahadi', bpm: 100, lead: 'tumbi', swing: 0.08,
+    kick: 'x..x..x...x..x..', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', basse: [0, 0, 7, 9], dhol: true },
+  { titre: 'Lo-fi Chai · Marine Drive', raga: 'kafi', bpm: 80, lead: 'sitar', swing: 0.18, lofi: true,
+    kick: 'x.......x.x.....', snare: '....o.......o...', hat: 'o.o.o.o.o.o.o.o.', basse: [0, 5, 3, 7], accords: true },
 ];
 
 const hz = (deg, oct = 0) => SA * Math.pow(2, deg / 12 + oct);
@@ -152,35 +159,88 @@ export class RadioIndienne {
     return this.m.titre;
   }
   arreter() { clearInterval(this.timer); this.timer = 0; }
+  // ---- la boîte à rythmes
+  kick(t, v) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.95 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + 0.45);
+    this.peau(t, 1800, 900, 0.012, 0.0, 0.25 * v, 3000);
+  }
+  clap(t, v) {
+    const c = this.ctx;
+    for (const dt of [0, 0.011, 0.022]) {
+      const n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      n.buffer = this.bruit; f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 0.9;
+      g.gain.setValueAtTime(0.55 * v, t + dt); g.gain.exponentialRampToValueAtTime(0.001, t + dt + (dt > 0.02 ? 0.18 : 0.03));
+      n.connect(f); f.connect(g); g.connect(this.bus); n.start(t + dt, Math.random() * 0.5); n.stop(t + dt + 0.2);
+    }
+    this.peau(t, 210, 160, 0.09, 0.18 * v);
+  }
+  hat(t, v, ouvert) {
+    const c = this.ctx, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.bruit; f.type = 'highpass'; f.frequency.value = 7500;
+    g.gain.setValueAtTime(0.22 * v, t); g.gain.exponentialRampToValueAtTime(0.001, t + (ouvert ? 0.22 : 0.045));
+    n.connect(f); f.connect(g); g.connect(this.bus); n.start(t, Math.random() * 0.5); n.stop(t + 0.25);
+  }
+  // basse 808 : sinus saturé, une octave de triangle par-dessus, glissade possible
+  basse(t, f, dur, glisse) {
+    const c = this.ctx, o = c.createOscillator(), s2 = c.createOscillator(), g = c.createGain(), sat = c.createWaveShaper(), g2 = c.createGain();
+    const cv = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 127.5 - 1; cv[i] = Math.tanh(x * 1.8); }
+    sat.curve = cv; o.type = 'sine'; s2.type = 'triangle'; s2.detune.value = 1200; g2.gain.value = 0.12;
+    o.frequency.setValueAtTime(f, t); s2.frequency.setValueAtTime(f, t);
+    if (glisse) { o.frequency.exponentialRampToValueAtTime(glisse, t + dur * 0.6); s2.frequency.exponentialRampToValueAtTime(glisse, t + dur * 0.6); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.55, t + 0.008); g.gain.setTargetAtTime(0, t + dur * 0.85, 0.06);
+    o.connect(sat); s2.connect(g2); g2.connect(sat); sat.connect(g); g.connect(this.out);
+    o.start(t); s2.start(t); o.stop(t + dur + 0.3); s2.stop(t + dur + 0.3);
+  }
+  // accords doux de piano électrique (sinus et une pointe de cloche)
+  accord(t, fs, dur, v) {
+    const c = this.ctx, g = c.createGain(), lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 2200;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setTargetAtTime(0, t + dur * 0.7, 0.25);
+    lp.connect(g); g.connect(this.bus);
+    for (const f of fs) for (const [m, a] of [[1, 1], [2, 0.18], [3.01, 0.06]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.frequency.value = f * m; og.gain.value = a / fs.length;
+      o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 1);
+    }
+  }
+  // ---- lecture : grille de doubles-croches, mélodie indienne par-dessus
   planifier() {
     const c = this.ctx, m = this.m; if (!m) return;
     if (c.state !== 'running') return;
-    const T = TALAS[m.tala], bols = T.bols.split(' '), beat = 60 / m.bpm, r = RAGAS[m.raga], horizon = c.currentTime + 0.25;
-    if (this.tm < c.currentTime - 1) { this.tm = c.currentTime + 0.05; this.tNote = this.tm; }      // retour de pause : on repart sans rattraper
+    const r = RAGAS[m.raga], dc = 60 / m.bpm / 4, horizon = c.currentTime + 0.25;
+    if (this.tm < c.currentTime - 1) { this.tm = c.currentTime + 0.05; this.tNote = this.tm; }
     while (this.tm < horizon) {
-      const t = this.tm, b = bols[this.mat], sam = this.mat === 0, swing = m.lofi ? 0.035 : 0;
-      // percussions
-      if (m.dhol) { this.dhol(t, this.mat % 4 === 0); if (this.mat % 2 === 1) this.dhol(t + beat * 0.5, false); for (let s = 0; s < 4; s++) this.tasha(t + s * beat / 4, s === 0 ? 1 : 0.6); }
-      else if (m.dholki) { this.bol(t, b, 1); if (this.mat % 3 === 2) this.bol(t + beat * 0.5, 'N', 0.6); }
-      else { this.bol(t + (this.mat % 2) * swing, b, m.lofi ? 0.75 : 1); if (m.bpm < 100 && Math.random() < 0.35) this.bol(t + beat * 0.5, 'T', 0.45); }
-      // bourdon et accompagnement
-      if (m.tanpura && this.mat % 8 === 0) this.tanpura(t, beat * 8);
-      if (m.dhol && this.mat % 2 === 0) this.harmonium(t, [hz(0, 0), hz(7, 0), hz(r.aroha[2], 1)], 0.035, beat * 1.8);
-      if (sam && m.lofi) this.harmonium(t, [hz(0, -1), hz(3, 0), hz(7, 0), hz(10, 0)], 0.018, beat * 8);
-      this.mat = (this.mat + 1) % T.mat; if (this.mat === 0) this.cycle++;
-      this.tm += beat;
+      const k = this.mat % 16, t = this.tm + (k % 2 ? (m.swing || 0) * dc : 0), mesure = Math.floor(this.mat / 16) % 4;
+      const lo = m.lofi ? 0.7 : 1;
+      if (m.kick[k] !== '.') this.kick(t, (m.kick[k] === 'x' ? 1 : 0.6) * lo);
+      if (m.snare[k] !== '.') this.clap(t, (m.snare[k] === 'x' ? 1 : 0.55) * lo);
+      if (m.hat[k] !== '.') this.hat(t, (m.hat[k] === 'x' ? 0.7 : 1) * lo * (k % 4 === 0 ? 1 : 0.75), m.hat[k] === 'o');
+      if (m.trap && k >= 12 && mesure === 3) { this.hat(t + dc / 3, 0.5, false); this.hat(t + 2 * dc / 3, 0.5, false); }
+      if (m.dhol && (k === 0 || k === 6 || k === 10)) this.dhol(t, k === 0);
+      if (m.dhol && k % 2 === 1) this.tasha(t, 0.45);
+      if (k === 0 || (m.contre && k % 4 === 2) || (m.trap && k === 10)) {
+        const deg = m.basse[mesure], f = hz(deg, -2), dur = m.contre ? dc * 1.6 : dc * (k === 0 ? 9 : 5);
+        this.basse(t, f, dur, m.trap && k === 10 && mesure === 3 ? hz(deg + 5, -2) : 0);
+      }
+      if (m.accords && k === 0) {
+        const deg = m.basse[mesure], tierce = m.raga === 'kafi' ? 3 : 4;
+        this.accord(t, [hz(deg, 0), hz(deg + tierce, 0), hz(deg + 7, 0), hz(deg + 10, 0)], dc * 15, m.lofi ? 0.05 : 0.07);
+      }
+      this.mat++; this.tm += dc;
     }
-    // la mélodie, en avance sur les percussions ; un premier cycle de tabla seul (alap rythmique)
+    // la mélodie indienne, calée sur la grille ; une phrase, puis un silence pour respirer
     while (this.tNote < horizon) {
-      if (!this.notes.length) { this.notes = this.phrase(r); this.tNote += beat * (Math.random() < 0.5 ? 1 : 2); continue; }
+      if (!this.notes.length) { this.notes = this.phrase(r); this.tNote += dc * (4 + 4 * Math.floor(Math.random() * 3)); continue; }
       const n = this.notes.shift(), suiv = this.notes[0];
-      const f = hz(n.deg, n.oct), dur = beat * (m.lead === 'sitar' ? 0.5 : 1) * n.long * (m.bpm > 120 ? 1 : 1.3);
+      const f = hz(n.deg, n.oct), dur = dc * (m.lead === 'sitar' || m.lead === 'tumbi' ? 2 : 3) * n.long;
       const gl = suiv && Math.random() < 0.3 ? hz(suiv.deg, suiv.oct) : 0;
-      if (this.cycle >= 1) {
-        if (m.lead === 'sitar') this.pince(this.tNote, f * 2, m.lofi ? 0.16 : 0.22, dur, gl ? gl * 2 : 0);
-        else if (m.lead === 'bansuri') this.souffle(this.tNote, f * 2, 0.10, dur, gl ? gl * 2 : 0, 'bansuri');
-        else if (m.lead === 'shehnai') this.souffle(this.tNote, f * 2, 0.06, dur, gl ? gl * 2 : 0, 'shehnai');
-        else this.souffle(this.tNote, f * 2, 0.05, dur, 0, 'shehnai');
+      if (this.mat > 32) {
+        if (m.lead === 'sitar') this.pince(this.tNote, f * 2, m.lofi ? 0.14 : 0.18, dur, gl ? gl * 2 : 0);
+        else if (m.lead === 'tumbi') this.pince(this.tNote, f * 4, 0.16, dur * 0.6, 0, true, 0.9);
+        else if (m.lead === 'bansuri') this.souffle(this.tNote, f * 2, 0.08, dur, gl ? gl * 2 : 0, 'bansuri');
+        else this.souffle(this.tNote, f * 2, 0.05, dur, gl ? gl * 2 : 0, 'shehnai');
       }
       this.tNote += dur;
     }

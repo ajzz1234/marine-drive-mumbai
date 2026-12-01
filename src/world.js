@@ -380,7 +380,7 @@ export class World {
     if (this.evt && Math.abs(s - this.evt.j * JCT) < 5.4 && Math.abs(d) < 2.0) return 12;      // MUMBAI : le camion de Ganpati, on ne le traverse pas
     if (d < -13.9) { const cs = Math.abs(((s + 240) % 480 + 480) % 480 - 240); return cs < 7 ? 0 : 12; }
     if (d > 19.26 && d < 19.86) return zone(s) === 'ch' || gateDist(s) < 62 ? 0 : 0.44;
-    if (Math.abs(d) < 0.45 && jctDist(s) > 12) return 0.25;      // MUMBAI : le terre-plein central      // MUMBAI : le mur de mer de Marine Drive, continu, où l'on s'assoit face au couchant
+    // MUMBAI : le terre-plein central n'est plus un mur : on le franchit en tapant dessus (voir franchirTerrePlein)      // MUMBAI : le mur de mer de Marine Drive, continu, où l'on s'assoit face au couchant
     return 0;
   }
   // Passants proches du joueur, à leur position de maintenant : { k, s, d, y, h, vel }. k est stable d'une image à l'autre.
@@ -1253,7 +1253,7 @@ export class World {
     const vLibre = p.v;
     // <<< CRASH
     // circulation : on suit la voiture de devant au lieu de la percuter, et on ne se rabat pas sur une voiture
-    let bloqueG = 1.05, bloqueD = 6.5, suit = false, sLimite = 1e12, vLimite = 0;
+    let bloqueG = -6.5, bloqueD = 6.5, suit = false, sLimite = 1e12, vLimite = 0;      // MUMBAI : on peut passer de l'autre côté du terre-plein
     for (const c of this.traffic) {
       if (c.dir < 0) continue;
       const ds = c.s - p.s, dd = c.d - p.d;
@@ -1274,6 +1274,7 @@ export class World {
     const libre = this.casse && this.casse.libre;
     if (libre) { bloqueG = -1e6; bloqueD = 1e6; }
     // <<< CASSE
+    this.franchirTerrePlein(p);
     p.acc += (acc - p.acc) * (1 - Math.exp(-dt * 6));
     const ralentit = (p.v - v0) / dt < -3.0;
     p.brake += ((input.brake > 0 || ralentit ? 1 : 0) - p.brake) * (1 - Math.exp(-dt * 14));
@@ -1311,6 +1312,19 @@ export class World {
   }
 
   // >>> CARREFOUR
+  // MUMBAI : passer sur le terre-plein central : un choc sec, la voiture rebondit, perd un peu de vitesse, une petite bosse en mode crash
+  franchirTerrePlein(p) {
+    const cote = p.d > 0 ? 1 : -1;
+    if (this._cotePP && cote !== this._cotePP && jctDist(p.s) > 14 && p.v > 1.5) {
+      p.v *= 0.85;
+      p.pitch = (p.pitch || 0) - 0.06; p.roll = (p.roll || 0) + 0.05 * cote;
+      if (this.casse) this.casse.secousse = Math.max(this.casse.secousse || 0, Math.min(0.12, 0.03 + p.v * 0.002));
+      if (this.son) this.son.play(p.v > 18 ? 'choc_moyen_1' : 'choc_leger_1', { gain: 0.6 });
+      const cr = this.crash;
+      if (cr && cr.on && cr.pb && cr.dent) cr.dent(cr.pb, 0, -0.3, 1.9, Math.min(0.05, 0.01 + p.v * 0.0008), 0.5);
+    }
+    this._cotePP = cote;
+  }
   // État des feux du carrefour j : bd pour le boulevard, tr pour la rue transversale (0 rouge, 1 orange, 2 vert).
   // Hors mode crash, le joueur a l'onde verte : le boulevard passe au vert à son approche et la traversée attend.
   feu(j) {

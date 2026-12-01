@@ -130,7 +130,6 @@ export class Casse {
       return im ? (d < im.face ? 12 : 0) : w.mur(s, d);
     }
     if (Math.abs(d) < 2.0 && w.evt) { const m = w.mur(s, d); if (m) return m; }      // MUMBAI : le camion de Ganpati
-    if (Math.abs(d) < 0.45) return w.mur(s, d);      // MUMBAI : terre-plein central
     if (d < 19) return 0;
     let m = w.mur(s, d);
     return m;

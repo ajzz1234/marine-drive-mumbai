@@ -146,6 +146,7 @@ if (radioBtn) {
 }
 // >>> CASSE
 const casse = new Casse({ gl, world, crash, score, sound, palmTex });
+world.son = sound;      // MUMBAI : le choc du terre-plein
 // <<< CASSE
 
 // --- programmes ---
