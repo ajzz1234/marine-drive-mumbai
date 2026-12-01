@@ -1156,6 +1156,34 @@ export class World {
     this.animaux.push({ esp, s, d, y, f, couche: rng() < (esp === 7 ? 0.5 : 0.35) ? 1 : 0, c1, c2, ph: rng(), amp: 2 + rng() * 5 });
   }
 
+  // MUMBAI : la surprise. Un cortège de Ganpati Visarjan prend le carrefour : idole géante de Ganesh sur un camion décoré de soucis,
+  // danseurs, joueurs de dhol, drapeaux safran, nuages de gulal. Le feu passe au rouge pour le boulevard ; l'idole ne se casse pas.
+  genVisarjan(S) {
+    const rng = mulberry32(S | 0), f = 1;      // ds < 0 : vers -s, le côté d'où arrive la voiture ; l'idole lui fait face
+    const PEAU = [0.80, 0.34, 0.14], ROUGE = [0.55, 0.03, 0.03], OR = [0.86, 0.60, 0.10], ROSE = [0.85, 0.30, 0.45], SOUCI = [0.98, 0.45, 0.02], BLANC = [0.90, 0.88, 0.82];
+    const box = (ds, dd, y, sx, sy, sz, col, st = 6) => this.addBox(S + ds * f, dd, y, sx, sy, sz, st, col, 0.5);
+    // le camion : cabine, plateau, jupe de tissu rose, guirlandes de soucis, roues
+    const CAB = [0.78, 0.48, 0.08];
+    box(-6.0, 0, 0.45, 1.2, 0.9, 2.2, CAB); box(-4.9, 0, 0.45, 1.6, 2.1, 2.4, CAB); box(-5.72, 0, 1.45, 0.06, 0.9, 2.1, [0.10, 0.14, 0.18], 11); box(-4.9, 0, 2.55, 1.7, 0.08, 2.5, [0.9, 0.9, 0.85]);
+    for (const o of [-0.8, 0.8]) box(-6.62, o, 0.85, 0.05, 0.2, 0.3, [1.0, 0.95, 0.8], 5);
+    box(0.6, 0, 0.55, 8.4, 0.75, 2.8, [0.35, 0.30, 0.26]); box(0.6, 0, 0.3, 8.6, 1.0, 2.9, ROSE);
+    for (let i = 0; i < 12; i++) box(-3.4 + i * 0.75, 1.46, 0.9 + 0.25 * Math.sin(i), 0.32, 0.32, 0.12, SOUCI);
+    for (let i = 0; i < 12; i++) box(-3.4 + i * 0.75, -1.46, 0.9 + 0.25 * Math.sin(i), 0.32, 0.32, 0.12, SOUCI);
+    for (const a of [-4.6, -1.0, 3.6]) for (const o of [-1.3, 1.3]) box(a, o, 0, 0.9, 0.9, 0.3, [0.03, 0.03, 0.03]);
+    // (l'idole elle-même est tracée au rayon : main.js, sh_car.js mapIdole)
+    // les drapeaux safran, les guirlandes lumineuses, les nuages de gulal suspendus
+    for (const [a, o] of [[-3.5, 1.5], [-3.5, -1.5], [4.4, 1.5], [4.4, -1.5]]) { box(a, o, 1.0, 0.08, 6.0, 0.08, [0.35, 0.25, 0.15]); box(a - 0.5, o, 6.0, 1.0, 0.7, 0.04, SOUCI); }
+    // (le gulal n'est plus dessiné en 3D : seulement la lueur colorée à l'écran, voir ui.js)
+    // la foule qui danse, les joueurs de dhol et de tasha devant le camion : intouchables (hors du registre des objets cassables)
+    const gp = this._gp; this._gp = true;
+    for (let i = 0; i < 70; i++) this.addPerson(S + (rng() - 0.5) * 34 + (rng() < 0.5 ? -9 : 9), (rng() - 0.5) * 14, 0, 1.45 + rng() * 0.42, rng(), 0);
+    for (let i = 0; i < 8; i++) {
+      const a = S - 9 - (i % 4) * 1.6, o = (i < 4 ? -1 : 1) * (2.2 + (i % 2));
+      this.addPerson(a, o, 0, 1.65, 0.11 + i * 0.07, 0);
+    }
+    this._gp = gp;
+  }
+
   genPeople(time) {
     const G = 2400;
     this.pietons.length = 0; this._tGen = time; this.tTrafic = 0;
