@@ -382,7 +382,8 @@ export class Pietons3d {
   async charger(base, nom, i) {
     const gl = this.gl;
     // MUMBAI : sans le fichier du personnage d'origine (dépôt public) ou avec ?persos=inde, un passant indien fabriqué par le code
-    const r = new URLSearchParams(location.search).get('persos') === 'inde' ? null : await fetch(base + nom + '.bin').catch(() => null);
+    // MUMBAI : par défaut, les passants indiens fabriqués par le code ; les personnages scannés d'origine seulement avec ?persos=scan
+    const r = new URLSearchParams(location.search).get('persos') !== 'scan' ? null : await fetch(base + nom + '.bin').catch(() => null);
     if (!r || !r.ok) return this.monter(i, nom, genererPerso(i));
     const buf = await r.arrayBuffer();
     const dv = new DataView(buf);
@@ -464,7 +465,7 @@ export class Pietons3d {
       if (t.n >= MAXI) return;
       world.road.at(s, a);
       const x = a.x + Math.cos(a.th) * d - ox, z = a.z - Math.sin(a.th) * d - oz;
-      if (Math.hypot(x - cam[0], z - cam[2]) > PORTEE) return;
+      if (Math.hypot(x - cam[0], z - cam[2]) > PORTEE * (window.__qual ? window.__qual.portee : 1)) return;      // MUMBAI : portée réduite en mode de secours
       const i = t.n++ * 8, I = t.inst;
       I[i] = x; I[i + 1] = y; I[i + 2] = z; I[i + 3] = a.th + th; I[i + 4] = h; I[i + 5] = phase; I[i + 6] = rot; I[i + 7] = axe;
       /* >>> MANNEQUIN */ return true; /* <<< MANNEQUIN */

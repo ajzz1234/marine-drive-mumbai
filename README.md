@@ -53,11 +53,11 @@ then open `http://localhost:8000`.
 ## About the assets
 
 **Sounds, music and 3D characters from Low Sun are used with the permission of their author, Lovis Odin.**
-They are not covered by the MIT licence: the sound effects in `sons/` (engine, impacts, glass, skids, horns, explosions), the radio music in `sons/radio/` (the "Low Sun FM" station) and the eight scanned pedestrian characters in `persos/` remain © Lovis Odin. Ask him before reusing them anywhere else.
+They are not covered by the MIT licence: the sound effects in `sons/` (engine, impacts, glass, skids, horns, explosions), the radio music in `sons/radio/` (the "Low Sun FM" station) and the eight scanned pedestrian characters in `persos/` (available with `?persos=scan`) remain © Lovis Odin. Ask him before reusing them anywhere else.
 
 If those files are missing, the game falls back to replacements made in code in this repository:
 
-- **Pedestrians** (`src/persos_gen.js`): eight Indian characters built and animated in code (kurta-pyjama, saree with pallu, salwar kameez, office, jeans, lungi, dabbawala). Add `?persos=inde` to the address to use them even when the originals are present.
+- **Pedestrians** (`src/persos_gen.js`): eight Indian characters built and animated in code (kurta-pyjama, saree with pallu, salwar kameez, office, jeans, lungi, dabbawala). These are the game's default; add `?persos=scan` to the address to see the original scanned characters instead.
 - **Sound effects** (`src/sfx.js`): all effects synthesised at load time, with the engine from a physical waveguide model adapted from [engine-sound-generator](https://github.com/Antonio-R1/engine-sound-generator) by Antonio-R1 (MIT, © 2021-2022 Antonio-R1), based on Baldan et al., *Physically informed car engine sound synthesis* (2015).
 - **Radio** (`src/raga.js`): five beat-driven stations with Indian melodies, synthesised live.
 

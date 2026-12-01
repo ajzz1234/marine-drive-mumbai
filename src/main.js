@@ -569,6 +569,7 @@ const tB = {};
 const CAB_OFF = [-0.45, -0.15, -0.55, -0.20], CAB_LEN = [2.5, 2.2, 3.1, 2.4], CAB_H = [0.42, 0.46, 0.60, 0.54];
 const SHAPES = [[0, 0, 0], [1, 0.02, 0], [2, 0.17, 0], [1, 0.10, 0]];
 const CULL = Q.get('cull') === 'back' ? gl.BACK : gl.FRONT;
+const QUAL = { niveau: 0, calme: 0, fen: 16, portee: 1 };      // MUMBAI : mode de secours (voir la boucle)
 const P_EXPOSURE = num('exp', 0.36), P_BLOOM = num('bloom', 0.09);
 // MUMBAI : l'heure et le temps qu'il fait. az, el : direction du soleil (ou de la lune) en degrés ; tint : ce que perd sa lumière ;
 // atmo : couvert, nuit, pluie ; expo : exposition de la caméra. On passe de l'un à l'autre en quatre secondes.
@@ -788,7 +789,7 @@ function gatherCars() {
   nCarBox = 0; nCarBoxAll = 0;
   const ox = world.origin.x, oz = world.origin.z;
   // MUMBAI : pendant un carambolage, moins de voitures tracées au rayon (les plus lointaines passent en boîtes) : la carte graphique ne cale pas
-  const nsdf = crash.on && crash.bodies.length > 3 ? Math.min(NSDF, 9) : NSDF;
+  const nsdf = Math.min(crash.on && crash.bodies.length > 3 ? Math.min(NSDF, 9) : NSDF, QUAL.niveau === 2 ? 5 : QUAL.niveau === 1 ? 9 : 99);
   for (let i = 0; i < autres.length; i++) {
     const c = autres[i], b = world.road.at(c.s, tA);
     const cx = Math.cos(b.th), sn = Math.sin(b.th), col = CAR_PAINTS[c.paint];
@@ -857,7 +858,7 @@ function gatherCars() {
       paint: [0.5, 0.4, 0.3], paint2: [0.5, 0.4, 0.3], stripes: 0, th: b.th, shape: [7, 0, 0], len: 1, ech: 1 }); }
   // MUMBAI : les animaux des rues, tracés au rayon : ils flânent de quelques mètres autour de leur place, ou dorment
   for (const A of world.animaux) {
-    if (A.s < p.s - 40 || A.s > p.s + 160) continue;
+    if (A.s < p.s - 40 || A.s > p.s + (QUAL.niveau === 2 ? 0 : QUAL.niveau === 1 ? 70 : 160)) continue;      // MUMBAI : moins d'animaux en mode de secours
     const marche = !A.couche, u = time * (A.esp === 9 ? 0.06 : 0.11) / (A.amp / 4) + A.ph * 6.28;
     const s = A.s + (marche ? Math.sin(u) * A.amp : 0), dir = marche ? (Math.cos(u) >= 0 ? 1 : -1) : A.f, b = world.road.at(s, tA);
     const v = marche ? Math.abs(Math.cos(u)) * (A.esp === 9 ? 0.6 : 1.0) : 0;
@@ -1131,6 +1132,19 @@ function loop(now) {
   { const lourd = (crash.cam && crash.cam.on) || crash.bodies.length > 5;
     if (lourd && !loop.allege && fixedScale <= 0 && scaleIdx < 2) { loop.allege = scaleIdx + 1; scaleIdx = 2; allocTargets(); }
     else if (!lourd && loop.allege) { scaleIdx = Math.min(scaleIdx, loop.allege - 1); loop.allege = 0; allocTargets(); } }
+  // MUMBAI : mode de secours. Une image trop longue (un gel qui commence) ou une demi-seconde de saccades : on allège tout de suite
+  // (résolution, voitures détaillées, passants en volume, animaux), puis on rend la qualité peu à peu après six secondes fluides.
+  { const Qd = QUAL;
+    Qd.fen = (Qd.fen || 0) * 0.85 + ms * 0.15;
+    if ((ms > 250 || Qd.fen > 90) && Qd.niveau < 2 && time > 5) {
+      Qd.niveau++; Qd.calme = 0;
+      if (fixedScale <= 0 && scaleIdx < SCALES.length - 1) { scaleIdx = Math.min(SCALES.length - 1, scaleIdx + (Qd.niveau === 2 ? 2 : 1)); allocTargets(); }
+      console.warn('qualité réduite', Qd.niveau, ms.toFixed(0) + ' ms');
+    } else if (Qd.niveau > 0) {
+      Qd.calme += Qd.fen < 60 ? ms : -ms;
+      if (Qd.calme > 6000) { Qd.niveau--; Qd.calme = 0; if (scaleIdx > 0) { scaleIdx--; allocTargets(); } }
+    }
+    Qd.portee = Qd.niveau === 0 ? 1 : Qd.niveau === 1 ? 0.6 : 0.3; window.__qual = Qd; }
   loop.noir = crash.fade > 0.95 ? (loop.noir || 0) + ms : 0;
   if (loop.noir > 3000) { loop.noir = 0; crash.fade = 0; crash.fadePhase = 0; crash.playerDyn = false; }      // MUMBAI : dernier filet contre l'écran noir
   if (fpsBox) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
