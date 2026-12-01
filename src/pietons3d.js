@@ -4,6 +4,7 @@
 // Les passants percutés (world.ragdolls) sont dessinés ici aussi, en vol puis couchés.
 import { Program } from './glx.js';
 import { HEAD, COMMON } from './sh_common.js';
+import { genererPerso } from './persos_gen.js';
 
 const NOMS = ['lin', 'robe', 'coureur', 'blouse', 'chemise', 'sport', 'casquette', 'veste'];
 export const PORTEE = 78;          // au-delà, les silhouettes plates prennent le relais
@@ -278,6 +279,7 @@ in vec2 vUV;
 flat in float vVar;
 uniform sampler2D uTex;
 uniform float uType;
+uniform float uGen;      // MUMBAI : 1 pour un personnage fabriqué par le code (déjà habillé à l'indienne)
 out vec4 o;
 // MUMBAI : les personnages scannés sont habillés et éclairés à l'indienne. La peau prend des tons bruns,
 // les vêtements de couleur prennent une teinte de la palette indienne (safran, rose rani, turquoise, bordeaux, moutarde…),
@@ -295,9 +297,10 @@ vec3 inde(vec3 t){
   float skin = wh * smoothstep(0.12, 0.20, h.y) * (1.0 - smoothstep(0.55, 0.68, h.y)) * smoothstep(0.30, 0.42, h.z);
   int k = int(mod(uType * 3.0 + floor(vVar * 4.0) * 5.0, 12.0));
   vec3 P = PAL[k];
-  float tissu = smoothstep(0.22, 0.35, h.y) * (1.0 - skin);
+  if (uGen > 0.5) skin = 0.0;
+  float tissu = smoothstep(0.22, 0.35, h.y) * (1.0 - skin) * smoothstep(0.15, 0.25, h.z) * (uGen > 0.5 ? 0.55 : 1.0);
   vec3 r = mix(t, hsv2rgb(vec3(P.x, max(h.y, P.y * 0.9), clamp(h.z * P.z * 1.08, 0.0, 1.0))), tissu);
-  float kurta = (uType < 0.5 || abs(uType - 4.0) < 0.5 || abs(uType - 6.0) < 0.5) ? step(0.55, vVar) : 0.0;
+  float kurta = uGen > 0.5 ? 0.0 : (uType < 0.5 || abs(uType - 4.0) < 0.5 || abs(uType - 6.0) < 0.5) ? step(0.55, vVar) : 0.0;
   r = mix(r, vec3(0.90, 0.88, 0.82) * (0.62 + 0.38 * h.z), kurta * (1.0 - skin) * smoothstep(0.18, 0.30, h.z));
   vec3 peau = hsv2rgb(vec3(0.065, clamp(h.y * 1.2, 0.35, 0.62), h.z * mix(0.46, 0.66, fract(vVar * 7.3))));
   return mix(r, peau, skin);
@@ -377,7 +380,10 @@ export class Pietons3d {
 
   async charger(base, nom, i) {
     const gl = this.gl;
-    const buf = await (await fetch(base + nom + '.bin')).arrayBuffer();
+    // MUMBAI : sans le fichier du personnage d'origine (dépôt public) ou avec ?persos=inde, un passant indien fabriqué par le code
+    const r = new URLSearchParams(location.search).get('persos') === 'inde' ? null : await fetch(base + nom + '.bin').catch(() => null);
+    if (!r || !r.ok) return this.monter(i, nom, genererPerso(i));
+    const buf = await r.arrayBuffer();
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x314f5350) throw new Error('passant illisible : ' + nom);
     const nV = dv.getUint32(4, true), nT = dv.getUint32(8, true), nP = dv.getUint32(12, true);
@@ -399,6 +405,15 @@ export class Pietons3d {
       if (nA === 16 && nR >= 18) sq = { J: poses.slice(nP * 48, nP * 48 + 48), R, poses, nP };
     }
     // <<< MANNEQUIN
+    const img = new Image();
+    await new Promise((ok, ko) => { img.onload = ok; img.onerror = () => ko(new Error('texture du passant ' + nom)); img.src = base + nom + '.jpg'; });
+    return this.monter(i, nom, { nV, nT, nP, lo, hi, pos, nrm, uv, idx, sq, osV, poidsV, canvas: img });
+  }
+
+  // Envoie un personnage à la carte graphique : poses (VAT), normales, UV, triangles, os et poids, texture.
+  monter(i, nom, D) {
+    const gl = this.gl;
+    const { nV, nT, nP, lo, hi, pos, nrm, uv, idx, sq, osV, poidsV } = D;
     const vat = gl.createTexture();
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, vat);
@@ -408,10 +423,8 @@ export class Pietons3d {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const tex = gl.createTexture();
-    const img = new Image();
-    await new Promise((ok, ko) => { img.onload = ok; img.onerror = () => ko(new Error('texture du passant ' + nom)); img.src = base + nom + '.jpg'; });
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, D.canvas);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -436,7 +449,7 @@ export class Pietons3d {
     }
     // <<< MANNEQUIN
     gl.bindVertexArray(null);
-    this.types[i] = { nom, va, ib, inst, n: 0, vat, tex, lo, hi, nP, nIdx: nT * 3 };
+    this.types[i] = { nom, va, ib, inst, n: 0, vat, tex, lo, hi, nP, nIdx: nT * 3, gen: !!D.canvas.getContext };
     /* >>> MANNEQUIN */ this.types[i].sq = sq; /* <<< MANNEQUIN */
   }
 
@@ -537,7 +550,7 @@ export class Pietons3d {
     for (let ti = 0; ti < this.types.length; ti++) {
       const t = this.types[ti];
       if (!t || !t.n) continue;
-      pr.set('uType', ti);      // MUMBAI
+      pr.set('uType', ti); pr.set('uGen', t.gen ? 1 : 0);      // MUMBAI
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, t.vat);
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, t.tex);
       pr.set('uLo', t.lo); pr.set('uHi', t.hi); pr.set('uPoses', t.nP);

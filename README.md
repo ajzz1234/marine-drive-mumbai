@@ -36,6 +36,10 @@ Drive a kaali-peeli Premier Padmini along the Queen's Necklace, from Nariman Poi
 
 URL options: `?mode=normal` calm drive without crashes, `?meteo=night|monsoon|thunder|morning`, `?visarjan=1` start the Ganpati procession right away.
 
+## Play online
+
+**https://ajzz1234.github.io/marine-drive-mumbai/**
+
 ## Run it locally
 
 No build step and no dependencies. Serve the folder with any static server:
@@ -48,9 +52,14 @@ then open `http://localhost:8000`.
 
 ## About the assets
 
-The original Low Sun repository ships its 3D characters (`persos/`), car model (`car/`) and sound effects, music and voice (`sons/`). Those assets are **not** covered by the MIT licence and their author asks that they not be reused elsewhere, so **they are not included in this repository**.
+The original Low Sun repository ships 3D characters (`persos/`), a car model (`car/`) and sound effects, music and voice (`sons/`). Those assets are **not** covered by the MIT licence and their author asks that they not be reused elsewhere, so **they are not included here**. Everything they did is replaced by code in this repository, with no downloads and no third-party licences:
 
-Without them the game still runs: distant-style silhouette crowds instead of 3D pedestrians, and no engine or impact sounds. The radio, thunder, rain and Ajzz's voice work. To play with the original assets, copy `persos/`, `car/` and the `sons/*.mp3` files with `sons/sons.json` from [the original repository](https://github.com/lovisdotio/low-sun) into this folder for your own local play.
+- **Pedestrians** (`src/persos_gen.js`): eight 3D Indian characters built and animated in code, in the same baked-walk and ragdoll format as the originals: kurta-pyjama, saree with pallu, salwar kameez with dupatta, office shirt, t-shirt and jeans, lungi, a saree with the pallu over the head, a dabbawala with a Gandhi cap.
+- **Sound effects** (`src/sfx.js`): engine loops, wind, tyre squeal, scrape, the sea-front ambience, steam, fire, crashes, glass, rollovers, debris, brakes, fly-bys, slow-motion swooshes, Indian two-tone horns, explosions, backfire and the chime, all synthesised at load time.
+- **Radio** (`src/raga.js`): Indian music synthesised live.
+- **Player car**: the ray-traced Premier Padmini (the original coupé model is not used).
+
+If you have the original assets for your own local play, dropping `persos/` and the `sons/*.mp3` files with `sons/sons.json` into the folder makes the game use them instead; add `?persos=inde` to keep the Indian characters.
 
 Ajzz's voice lines in `sons/ajzz/` were generated with Microsoft Edge's neural text-to-speech voices (hi-IN Madhur, mr-IN Manohar) through the `edge-tts` tool. Check Microsoft's terms before any commercial use.
 
