@@ -58,7 +58,7 @@ import { CarMesh } from './carmesh.js';
 import { Score } from './score.js';
 // <<< POINTS
 // >>> PIETONS
-import { Pietons3d, PORTEE } from './pietons3d.js';
+import { Pietons3d, PORTEE, NOMS } from './pietons3d.js';
 // <<< PIETONS
 // >>> CRASH mode crash
 import { Crash } from './crash.js';
@@ -77,6 +77,12 @@ const fail = (msg) => { errBox.textContent = msg; errBox.style.display = 'block'
 
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAP });
 if (!gl) { fail('WebGL2 indisponible sur cet appareil.'); throw new Error('no webgl2'); }
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const dbgExt = gl.getExtension('WEBGL_debug_renderer_info');
+const dbgRen = dbgExt ? String(gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || '') : '';
+const softGpu = !isTouch && /(swiftshader|llvmpipe|software|microsoft basic)/i.test(dbgRen);
+const lowGpu = !isTouch && (softGpu || /(intel|uhd|iris|hd graphics|vega\s?\d|radeon\(tm\) graphics)/i.test(dbgRen));
+const pcLow = !isTouch && lowGpu;
 
 let LDR = Q.has('ldr') || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
 const hdrFmt = () => (LDR
@@ -274,17 +280,42 @@ function uploadWorld(quoi = 'tout') {
 }
 
 // --- cibles de rendu et résolution ---
+const GFX_MODES = [
+  { id: 'high', nom: 'High', icone: 'hd', scale: 1.0, bloom: 5, env: 1, nsdf: 16, animals: 1 },
+  { id: 'medium', nom: 'Medium', icone: 'tune', scale: 0.88, bloom: 2, env: 0, nsdf: 8, animals: 1 },
+  { id: 'low', nom: 'Low', icone: 'speed', scale: 0.76, bloom: 0, env: 0, nsdf: 4, animals: 0 },
+  { id: 'verylow', nom: 'Very Low', icone: 'bolt', scale: 0.64, bloom: 0, env: 0, nsdf: 2, animals: 0 },
+];
+let gfxManual = false;
+let gfxIdx = (() => {
+  try {
+    const saved = localStorage.getItem('md_gfx');
+    if (saved) { const idx = GFX_MODES.findIndex(m => m.id === saved); if (idx >= 0) { gfxManual = true; return idx; } }
+  } catch (_) {}
+  return isTouch ? 1 : (softGpu ? 2 : lowGpu ? 1 : 0);
+})();
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
 const fixedScale = num('scale', 0);
-const isTouch = matchMedia('(pointer: coarse)').matches;
-let scaleIdx = isTouch ? 1 : 0;      // MUMBAI : pleine résolution d'emblée sur ordinateur
+let scaleIdx = isTouch ? 1 : gfxIdx;      // MUMBAI : pleine résolution d'emblée sur ordinateur
 const T = { scene: null, ldr: null, down: [], up: [] };
 let tirSuite = 0;      // DÉTAIL : compteur des tirages par voiture
 const NB = 5;
+window.__gfx = {
+  modes: GFX_MODES,
+  get: () => gfxIdx,
+  set: (i) => {
+    gfxIdx = ((i % GFX_MODES.length) + GFX_MODES.length) % GFX_MODES.length;
+    gfxManual = true;
+    try { localStorage.setItem('md_gfx', GFX_MODES[gfxIdx].id); } catch (_) {}
+    scaleIdx = Math.min(SCALES.length - 1, gfxIdx);
+    if (T.scene) allocTargets();
+    dispatchEvent(new CustomEvent('gfxchange', { detail: { i: gfxIdx, nom: GFX_MODES[gfxIdx].nom, id: GFX_MODES[gfxIdx].id } }));
+  },
+};
 function allocTargets() {
   freeTarget(gl, T.scene); freeTarget(gl, T.ldr);
   T.down.forEach(t => freeTarget(gl, t)); T.up.forEach(t => freeTarget(gl, t));
-  const sc = fixedScale > 0 ? fixedScale : SCALES[scaleIdx];
+  const sc = fixedScale > 0 ? fixedScale : (gfxManual || !isTouch ? GFX_MODES[gfxIdx].scale : SCALES[scaleIdx]);
   const w = Math.max(64, Math.round(canvas.width * sc / 2) * 2), h = Math.max(64, Math.round(canvas.height * sc / 2) * 2);
   T.scene = makeTarget(gl, w, h, hdrFmt(), 'tex');      // PROFONDEUR : la profondeur est lue par le flou de mise au point
   T.ldr = makeTarget(gl, w, h, ldrFmt);
@@ -513,7 +544,7 @@ const heroMesh = new CarMesh(gl);
 if (Q.get('mesh') === '1') heroMesh.load(Q.get('glb') || 'car/coupe.glb').then(() => { window.__mesh = heroMesh.tris; }).catch(e => console.warn(String(e)));
 // >>> PIETONS passants en volume près de la caméra ; sans leurs fichiers (ou avec ?pietons=0), les silhouettes plates restent partout
 const pietons = new Pietons3d(gl);
-if (Q.get('pietons') !== '0') pietons.load().catch(e => console.warn(String(e)));
+const loadPromise = Q.get('pietons') !== '0' ? pietons.load().catch(e => console.warn(String(e))) : Promise.resolve();
 // <<< PIETONS
 const MESH_CULL = { front: gl.FRONT, back: gl.BACK }[Q.get('mcull')] || 0;
 let heros = null;
@@ -740,7 +771,7 @@ function initEnv() {
   perspective(ENV.proj, Math.PI / 2, 1, 0.3, 26000);
 }
 function renderEnv(cx, cz) {
-  if (!ENV.on) return;
+  if (!ENV.on || !GFX_MODES[gfxIdx].env) return;
   ENV.tick++;
   const faces = isTouch ? (ENV.tick % 2 ? [0, 1, 4] : [5, 2, 3]) : (ENV.tick < 3 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5]);
   ENV.pos = [cx, 1.05, cz];
@@ -789,7 +820,7 @@ function gatherCars() {
   nCarBox = 0; nCarBoxAll = 0;
   const ox = world.origin.x, oz = world.origin.z;
   // MUMBAI : pendant un carambolage, moins de voitures tracées au rayon (les plus lointaines passent en boîtes) : la carte graphique ne cale pas
-  const nsdf = Math.min(crash.on && crash.bodies.length > 3 ? Math.min(NSDF, 9) : NSDF, QUAL.niveau === 2 ? 5 : QUAL.niveau === 1 ? 9 : 99);
+  const nsdf = Math.min(crash.on && crash.bodies.length > 3 ? Math.min(NSDF, 9) : NSDF, GFX_MODES[gfxIdx].nsdf, QUAL.niveau === 2 ? 5 : QUAL.niveau === 1 ? 9 : 99);
   for (let i = 0; i < autres.length; i++) {
     const c = autres[i], b = world.road.at(c.s, tA);
     const cx = Math.cos(b.th), sn = Math.sin(b.th), col = CAR_PAINTS[c.paint];
@@ -857,7 +888,7 @@ function gatherCars() {
     drawList.push({ s: p.s + 30, d: 0, y: -40, heading: b.th, yawRel: 0, roll: 0, pitch: 0, wheel: 0, brake: 0, steer: 0, v: 0, hero: 0,
       paint: [0.5, 0.4, 0.3], paint2: [0.5, 0.4, 0.3], stripes: 0, th: b.th, shape: [7, 0, 0], len: 1, ech: 1 }); }
   // MUMBAI : les animaux des rues, tracés au rayon : ils flânent de quelques mètres autour de leur place, ou dorment
-  for (const A of world.animaux) {
+  if (GFX_MODES[gfxIdx].animals) for (const A of world.animaux) {
     if (A.s < p.s - 40 || A.s > p.s + (QUAL.niveau === 2 ? 0 : QUAL.niveau === 1 ? 70 : 160)) continue;      // MUMBAI : moins d'animaux en mode de secours
     const marche = !A.couche, u = time * (A.esp === 9 ? 0.06 : 0.11) / (A.amp / 4) + A.ph * 6.28;
     const s = A.s + (marche ? Math.sin(u) * A.amp : 0), dir = marche ? (Math.cos(u) >= 0 ? 1 : -1) : A.f, b = world.road.at(s, tA);
@@ -988,21 +1019,25 @@ function render() {
 
   // halo lumineux
   gl.bindVertexArray(emptyVao);
-  let src = S;
-  for (let i = 0; i < NB; i++) {
-    const d = T.down[i];
-    fsPass(P.down, d, d.w, d.h).set('uTex', 0).set('uTexel', 0.5 / src.w, 0.5 / src.h).set('uFirst', i === 0 ? 1 : 0);
-    tex(0, src.tex);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    src = d;
-  }
-  let low = T.down[NB - 1];
-  for (let i = NB - 2; i >= 0; i--) {
-    const u = T.up[i];
-    fsPass(P.up, u, u.w, u.h).set('uTex', 0).set('uTex2', 1).set('uTexel', 1 / low.w, 1 / low.h).set('uSpread', 0.92);
-    tex(0, low.tex); tex(1, T.down[i].tex);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    low = u;
+  const bloomN = Math.min(NB, GFX_MODES[gfxIdx].bloom);
+  let low = S;
+  if (bloomN > 0) {
+    let src = S;
+    for (let i = 0; i < bloomN; i++) {
+      const d = T.down[i];
+      fsPass(P.down, d, d.w, d.h).set('uTex', 0).set('uTexel', 0.5 / src.w, 0.5 / src.h).set('uFirst', i === 0 ? 1 : 0);
+      tex(0, src.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      src = d;
+    }
+    low = T.down[bloomN - 1];
+    for (let i = bloomN - 2; i >= 0; i--) {
+      const u = T.up[i];
+      fsPass(P.up, u, u.w, u.h).set('uTex', 0).set('uTex2', 1).set('uTexel', 1 / low.w, 1 / low.h).set('uSpread', 0.92);
+      tex(0, low.tex); tex(1, T.down[i].tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      low = u;
+    }
   }
   // composition et étalonnage
   const a = world.road.at(p.s + 420, tA);
@@ -1014,7 +1049,7 @@ function render() {
   // MUMBAI : flou de vitesse adouci ; aucun dans les vues libres (exploration, cinéma, drone), où il brouillait toute la ville
   const CMb = CAM_MODES[camMode], flouK = CMb.free || CMb.orbit || CMb.nom === 'Drone' ? 0 : 1.35 + 0.65 * Math.max(0, Math.min(1, (p.v - 25) / 30));      // MUMBAI : la vitesse se sent
   pr.set('uBlur', flouK * num('blur', 1) * Math.min(0.20, 0.105 * Math.pow(p.v / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? 1 : 0);
-  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE).set('uBloomK', P_BLOOM).set('uTime', time).set('uRays', num('rays', 0.045));
+  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE).set('uBloomK', bloomN > 0 ? P_BLOOM : 0).set('uTime', time).set('uRays', bloomN > 0 ? num('rays', 0.045) : 0);
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
   pr.set('uExposure', P_EXPOSURE * crash.expo * METEO.expo).set('uBlur', flouK * num('blur', 1) * Math.min(0.20, 0.105 * Math.pow(p.v / 52, 1.1)) * crash.blurK);
   // <<< CRASH
@@ -1100,7 +1135,7 @@ function tick(dt) {
 // résolution dynamique : on descend si la cadence chute, on retente de monter de temps en temps
 const perf = { acc: 0, n: 0, cool: 4, retry: 8, slow: 0 };
 function adapt(ms) {
-  if (fixedScale > 0 || CAP) return;
+  if (fixedScale > 0 || CAP || gfxManual) return;
   // MUMBAI : on laisse passer le démarrage (shaders, sons et passants fabriqués) avant de juger la cadence
   if ((perf.warm = (perf.warm || 0) + ms) < 6000) return;
   perf.acc += ms; perf.n++;
@@ -1183,8 +1218,117 @@ window.game.sound = sound;
 window.game.pietons = pietons;
 // <<< CRASH
 window.game.casse = casse;       // CASSE
+const CACHE_NAME = 'marinedrive-local-v2';
+const CORE_FILES = [
+  './', './index.html', './manifest.webmanifest',
+  './src/ajzz.js', './src/audio.js', './src/carmesh.js', './src/casse.js', './src/crash.js',
+  './src/crash_cam.js', './src/crash_phys.js', './src/glx.js', './src/habits.js', './src/main.js',
+  './src/meshes.js', './src/persos_gen.js', './src/pietons3d.js', './src/raga.js', './src/score.js',
+  './src/sfx.js', './src/sh_car.js', './src/sh_carmesh.js', './src/sh_casse.js', './src/sh_common.js',
+  './src/sh_fx.js', './src/sh_objects.js', './src/sh_post.js', './src/sh_world.js',
+  './src/ui.js', './src/world.js',
+];
+
+async function ensureLocalAssets(prog) {
+  let persisted = false;
+  if (navigator.storage && navigator.storage.persist) {
+    try { persisted = await navigator.storage.persist(); } catch (_) {}
+  }
+  if (!('caches' in window)) return;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const urls = [...CORE_FILES];
+    for (const n of NOMS) urls.push(`./persos/${n}.bin`, `./persos/${n}.jpg`);
+    {
+      const listUrl = './sons/ajzz/liste.json';
+      urls.push(listUrl);
+      let list = await cache.match(listUrl, { ignoreSearch: true }).then(r => r ? r.json() : null).catch(() => null);
+      if (!list) list = await fetch(listUrl).then(r => { if (r && r.ok) { cache.put(listUrl, r.clone()).catch(() => {}); return r.json(); } return []; }).catch(() => []);
+      if (Array.isArray(list)) for (const f of list) urls.push(f.endsWith('.mp3') ? `./sons/ajzz/${f}` : `./sons/ajzz/${f}.mp3`);
+    }
+    const sJsonUrl = './sons/sons.json';
+    urls.push(sJsonUrl);
+    let sJson = await cache.match(sJsonUrl, { ignoreSearch: true }).then(r => r ? r.json() : null).catch(() => null);
+    if (!sJson) sJson = await fetch(sJsonUrl).then(r => { if (r && r.ok) { cache.put(sJsonUrl, r.clone()).catch(() => {}); return r.json(); } return null; }).catch(() => null);
+    if (sJson) for (const n of [...(sJson.boucles || []), ...(sJson.coups || [])]) urls.push(`./sons/${n}.mp3`);
+
+    const missing = [];
+    await Promise.all(urls.map(async (u) => {
+      const hit = await cache.match(u, { ignoreSearch: true });
+      if (!hit) missing.push(u);
+    }));
+
+    const total = urls.length;
+    let done = total - missing.length;
+    window.__localCache = { total, cached: done, persisted };
+    dispatchEvent(new CustomEvent('localcache', { detail: window.__localCache }));
+
+    if (missing.length === 0) {
+      prog(88, 'Loaded from local device storage ⚡');
+      return;
+    }
+
+    prog(25, `Downloading game data to device (${done}/${total})…`);
+    let ptr = 0;
+    const tStart = performance.now();
+    const worker = async () => {
+      while (ptr < missing.length) {
+        if (performance.now() - tStart > 14000) break;      // start playing after 14s, rest continues quietly in background
+        const u = missing[ptr++];
+        try {
+          const res = await fetch(u);
+          if (res && res.ok) await cache.put(u, res);
+        } catch (_) {}
+        done++;
+        prog(25 + (done / total) * 63, `Saving game on device (${done}/${total})…`);
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    window.__localCache = { total, cached: done, persisted };
+    dispatchEvent(new CustomEvent('localcache', { detail: window.__localCache }));
+
+    // Finish any remaining audio files quietly in the background if timed out on slow connection
+    if (ptr < missing.length) {
+      const finishBg = async () => {
+        while (ptr < missing.length) {
+          const u = missing[ptr++];
+          try { const res = await fetch(u); if (res && res.ok) await cache.put(u, res); } catch (_) {}
+          done++;
+          window.__localCache = { total, cached: done, persisted };
+          dispatchEvent(new CustomEvent('localcache', { detail: window.__localCache }));
+        }
+      };
+      setTimeout(finishBg, 500);
+    }
+  } catch (_) {}
+}
+
 if (CAP) {
   window.__frame = (ms) => { tick(ms / 1000); };
   window.__shot = (q = 0.92) => canvas.toDataURL('image/jpeg', q);
   window.__ready = true;
-} else requestAnimationFrame(loop);
+  const ld = document.getElementById('loader'); if (ld) ld.remove();
+} else {
+  (async () => {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    const ld = document.getElementById('loader');
+    const bar = document.getElementById('ld-bar');
+    const pctEl = document.getElementById('ld-pct');
+    const msgEl = document.getElementById('ld-msg');
+    const prog = (pct, msg) => {
+      if (bar) bar.style.width = `${Math.min(100, Math.round(pct))}%`;
+      if (pctEl) pctEl.textContent = `${Math.min(100, Math.round(pct))}%`;
+      if (msg && msgEl) msgEl.textContent = msg;
+    };
+    prog(14, 'Checking local device game cache…');
+    await Promise.all([loadPromise, ensureLocalAssets(prog)]);
+    prog(92, 'Warming up graphics shaders…');
+    await new Promise((r) => requestAnimationFrame(r));
+    try { tick(0.016); } catch (_) {}
+    prog(100, 'Ready · Running from device!');
+    if (ld) { ld.classList.add('done'); setTimeout(() => ld.remove(), 350); }
+    requestAnimationFrame(loop);
+  })();
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Marine Drive · Mumbai",
+  "short_name": "Marine Drive",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17120b",
+  "theme_color": "#17120b",
+  "description": "Mumbai Marine Drive driving and crash game in the browser, cached locally on device."
+}

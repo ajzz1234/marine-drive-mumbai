@@ -134,13 +134,20 @@ pret(() => {
   });
   majCoupe();
   const zone = document.createElement('div');
-  zone.innerHTML = '<div class="h">Your music · YouTube</div><div class="yt"><input type="url" placeholder="Paste a YouTube song or playlist link" aria-label="YouTube link"><button>Play</button></div><div class="note">Plays in a small YouTube player; the built-in radio goes quiet.</div>';
+  zone.innerHTML = '<div class="h">Your music · YouTube</div><div class="yt"><input type="url" placeholder="Paste a YouTube song or playlist link" aria-label="YouTube link"><button>Play</button></div><button class="ytskip" type="button">Show YouTube (Skip Ad)</button><button class="ytstop" type="button">Stop YouTube music</button><div class="note">Plays in the background with no video popup; the built-in radio goes quiet.</div>';
   rmenu.appendChild(zone);
-  const champ = zone.querySelector('input'), go = zone.querySelector('.yt button');
+  const champ = zone.querySelector('input'), go = zone.querySelector('.yt button'), ytSkipBtn = zone.querySelector('.ytskip'), ytStop = zone.querySelector('.ytstop'), ytPill = $('ytskip');
+  let ytPillT = 0;
   champ.value = lire('md_youtube') || '';
+  champ.disabled = true;
   champ.addEventListener('pointerdown', (e) => e.stopPropagation());
   champ.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') jouerYT(); });
   go.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); jouerYT(); });
+  const montrerYT = () => { if (!yt) return; ytbox.classList.add('show'); clearTimeout(ytPillT); ytPill && ytPill.classList.remove('on'); rfermer(); };
+  const cacherYT = () => { ytbox.classList.remove('show'); };
+  ytSkipBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); montrerYT(); });
+  if (ytPill) ytPill.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); montrerYT(); });
+  ytStop.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); snd.radioJoue && snd.radioJoue(snd.radioI || 0); rmarquer(); });
   function lienYT(u) {
     try {
       const x = new URL(u.trim()), list = x.searchParams.get('list');
@@ -156,30 +163,82 @@ pret(() => {
   function jouerYT() {
     const src = lienYT(champ.value);
     if (!src) { champ.style.borderColor = 'var(--err)'; bulle('error', 'Paste a YouTube video or playlist link'); return; }
-    champ.style.borderColor = '';
+    champ.style.borderColor = ''; champ.blur();
     ecrire('md_youtube', champ.value.trim());
     ytbox.querySelector('iframe')?.remove();
     const f = document.createElement('iframe');
     f.src = src; f.allow = 'autoplay; encrypted-media'; f.title = 'Your music'; f.referrerPolicy = 'strict-origin-when-cross-origin';
-    ytbox.appendChild(f); ytbox.classList.add('on');
+    ytbox.appendChild(f); ytbox.classList.add('on'); ytbox.classList.remove('show');
     yt = true; coupe = false; ecrire('md_musique', 'on'); majCoupe(); snd.radioOn = false;
+    ytStop.classList.add('on'); ytSkipBtn.classList.add('on');
+    if (ytPill) { ytPill.classList.add('on'); clearTimeout(ytPillT); ytPillT = setTimeout(() => ytPill.classList.remove('on'), 14000); }
     rItems.forEach(b => b.classList.remove('sel'));
-    rfermer(); bulle('smart_display', 'Playing your music');
+    rfermer(); bulle('smart_display', 'Playing YouTube in background');
   }
   function arreterYT() {
     if (!yt) return;
-    ytbox.querySelector('iframe')?.remove(); ytbox.classList.remove('on');
-    yt = false; snd.radioOn = !coupe;
+    ytbox.querySelector('iframe')?.remove(); ytbox.classList.remove('on', 'show');
+    clearTimeout(ytPillT); ytPill && ytPill.classList.remove('on');
+    yt = false; ytStop.classList.remove('on'); ytSkipBtn.classList.remove('on'); snd.radioOn = !coupe;
   }
-  ytbox.querySelector('.barre button').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); snd.radioJoue && snd.radioJoue(snd.radioI || 0); });
+  ytbox.querySelector('.barre .hide').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cacherYT(); });
+  ytbox.querySelector('.barre .close').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); arreterYT(); snd.radioJoue && snd.radioJoue(snd.radioI || 0); });
   const rmarquer = () => rItems.forEach((b, i) => b.classList.toggle('sel', !yt && !coupe && i === snd.radioI));
-  const rfermer = () => { rmenu.classList.remove('on'); rbtn.classList.remove('open'); };
+  const rfermer = () => {
+    champ.blur(); champ.disabled = true;
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+    rmenu.classList.remove('on'); rbtn.classList.remove('open');
+  };
   // le bouton radio ouvre ce menu (au lieu de passer au morceau suivant ; la touche R le fait toujours)
   addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#radiobtn')) { e.preventDefault(); e.stopPropagation(); if (rmenu.classList.contains('on')) rfermer(); else { fermer(); mfermer(); rmarquer(); rmenu.classList.add('on'); rbtn.classList.add('open'); } }
-    else if (!e.target.closest('#radiomenu')) rfermer();
+    if (e.target.closest('#radiobtn')) {
+      e.preventDefault(); e.stopPropagation();
+      if (rmenu.classList.contains('on')) rfermer();
+      else { fermer(); mfermer(); rmarquer(); champ.disabled = false; rmenu.classList.add('on'); rbtn.classList.add('open'); }
+    } else if (!e.target.closest('#radiomenu')) {
+      rfermer();
+      if (!e.target.closest('input') && document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+    }
   }, true);
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') rfermer(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { rfermer(); cacherYT(); } });
+
+  // ---- Graphics quality setting (High / Medium / Low / Very Low) + local device cache status
+  const gfx = window.__gfx, gbtn = $('gfxbtn'), gmenu = $('gfxmenu');
+  if (gfx && gbtn && gmenu) {
+    gfx.modes.forEach((m, i) => {
+      const b = document.createElement('button');
+      b.setAttribute('role', 'menuitemradio');
+      b.innerHTML = `<span class="ms">${m.icone}</span><span></span>`;
+      b.children[1].textContent = m.nom;
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); gfx.set(i); gfermer(); });
+      gmenu.appendChild(b);
+    });
+    const gitems = [...gmenu.querySelectorAll('button')];
+    const gmarquer = () => {
+      gitems.forEach((b, i) => { b.classList.toggle('sel', i === gfx.get()); b.setAttribute('aria-checked', i === gfx.get()); });
+      gbtn.querySelector('.ms').textContent = gfx.modes[gfx.get()].icone;
+    };
+    const gfermer = () => { gmenu.classList.remove('on'); gbtn.classList.remove('open'); };
+    gmarquer();
+    gbtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (gmenu.classList.contains('on')) gfermer();
+      else { fermer(); mfermer(); rfermer(); gmarquer(); gmenu.classList.add('on'); gbtn.classList.add('open'); }
+    });
+    addEventListener('pointerdown', (e) => { if (!e.target.closest('#gfxmenu, #gfxbtn')) gfermer(); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') gfermer(); });
+    const gstat = document.createElement('div');
+    gstat.id = 'gfxstatus';
+    gstat.style.cssText = 'padding:8px 14px 4px;font:600 11px/1.3 var(--font);color:#9ef09e;opacity:.9;';
+    const majCache = () => {
+      const c = window.__localCache;
+      gstat.textContent = c ? `Saved on device: ${c.cached}/${c.total} files` : 'Caching game assets locally…';
+    };
+    majCache();
+    addEventListener('localcache', majCache);
+    gmenu.appendChild(gstat);
+    addEventListener('gfxchange', (e) => { gmarquer(); bulle(gfx.modes[e.detail.i].icone, `${e.detail.nom} graphics`); });
+  }
 
   // ---- la surprise : Ganpati Visarjan
   const gulal = $('gulal'), ban = $('banner');

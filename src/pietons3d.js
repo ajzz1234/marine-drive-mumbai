@@ -7,7 +7,7 @@ import { HEAD, COMMON } from './sh_common.js';
 import { genererPerso } from './persos_gen.js';
 import { habiller } from './habits.js';
 
-const NOMS = ['lin', 'robe', 'coureur', 'blouse', 'chemise', 'sport', 'casquette', 'veste'];
+export const NOMS = ['lin', 'robe', 'coureur', 'blouse', 'chemise', 'sport', 'casquette', 'veste'];
 export const PORTEE = 78;          // au-delà, les silhouettes plates prennent le relais
 const MAXI = 96;                   // passants en volume par personnage, au plus
 
