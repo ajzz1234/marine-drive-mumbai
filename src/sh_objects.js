@@ -258,6 +258,35 @@ void main(){
   float aoG = mix(0.78, 1.0, smoothstep(0.0, 2.5, vPos.y));
   vec3 col = alb * (SUN_E * ndl * vis * occ + ambient(N) * aoG * mix(0.7, 1.0, occ));
   col = mix(col, gcol, sat(glass));
+  // >>> DECEMBER : snow piled on building roofs, window sills, balconies, cornices, tetrapods & distant box-cars!
+  if (uDec.x > 0.005 && style != 5) {
+    float snM = 0.0;
+    float dn = fbm2(vPos.xz * 0.9 + vPos.y * 0.5 + seed * 19.0);
+    if (roof) {
+      // Thick snow cap on roofs, parapets, awnings, seawall & box-car roofs
+      snM = sat((0.78 + 0.35 * dn) * uDec.x * 1.3);
+    } else if (style <= 3) {
+      // Snow ledges along floor slabs, balcony railings, window sills, roof cornices & ground snowbank
+      float fhS = style == 0 ? 3.3 : (style == 1 ? 3.2 : (style == 2 ? 3.6 : 3.3));
+      float fyS = mod(y, fhS);
+      float sill = (1.0 - smoothstep(0.0, 0.24, abs(fyS - 0.95))) * (1.0 - glass * 0.7) * 0.72;
+      float cornice = smoothstep(H - 0.38, H - 0.06, y) * 0.88;
+      float balLedge = (style == 1 || style == 3) ? (1.0 - smoothstep(0.0, 0.22, abs(fyS - 1.22))) * 0.78 : 0.0;
+      float baseBank = (1.0 - smoothstep(0.08, 0.46 + 0.22 * dn, y)) * 0.85;
+      snM = sat(max(max(sill, cornice), max(balLedge, baseBank)) * (0.65 + 0.55 * dn) * uDec.x * 1.25);
+    } else {
+      // Tetrapods, seawall sides, hedges, benches: snow resting on upper edges & base drift
+      float topLip = smoothstep(H - 0.16, H - 0.02, y) * 0.75;
+      float baseLip = (1.0 - smoothstep(0.04, 0.26, y)) * 0.65;
+      snM = sat((max(topLip, baseLip) + max(N.y, 0.0) * 0.8) * (0.6 + 0.5 * dn) * uDec.x);
+    }
+    if (snM > 0.01) {
+      vec3 snC = snowShade(vec3(0.0, 1.0, 0.0), -I, vPos.xz + vPos.y, vis) * aoG;
+      snC += xmasPool(vSD.x, vSD.y) * 0.9;
+      col = mix(col, snC, snM);
+    }
+  }
+  // <<< DECEMBER
   if (style == 5) {
     col = base * 5.0;
     // >>> CARREFOUR feu tricolore vivant (vPar.x = 1 : feu du boulevard, 2 : feu de la rue transversale)
@@ -487,6 +516,12 @@ void main(){
     vec3 Hh = normalize(uSunDir - I);
     col += SUN_E * pow(max(dot(N, Hh), 0.0), 26.0) * 0.14 * (0.6 + 0.8 * tri);
     col *= mix(0.40, 1.0, smoothstep(0.0, 0.45, v));
+    // >>> DECEMBER : snow dusting on upper palm frond ridges
+    if (uDec.x > 0.01 && N.y > 0.22) {
+      float fSnow = sat((N.y - 0.22) * 1.35 * (1.0 - au * 0.5) * uDec.x);
+      col = mix(col, snowShade(N, -I, vPos.xz, 1.0), fSnow * 0.72);
+    }
+    // <<< DECEMBER
   }
   o = enc(applyHaze(col, I, dist), 1.0);
 }

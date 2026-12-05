@@ -22,6 +22,10 @@ uniform float uSunDisk;
 // MUMBAI : la météo et l'heure. Tout à zéro = le coucher de soleil d'origine (un programme qui ne reçoit pas ces valeurs reste juste).
 uniform vec3 uSunTint;        // ce que perd la lumière du soleil (ou de la lune), par canal
 uniform vec4 uAtmo;           // x ciel couvert, y nuit, z pluie, w éclair
+// >>> DECEMBER
+uniform vec4 uDec;            // x snow accumulation (0..1), y xmas lights active
+uniform vec3 uFwCol;          // HDR sky/ocean/snow illumination from active New Year fireworks
+// <<< DECEMBER
 
 const float PI = 3.14159265;
 #define SUN_E (vec3(1.95, 1.36, 0.88) * (1.0 - uSunTint) + vec3(2.6, 2.7, 3.0) * uAtmo.w)
@@ -49,8 +53,14 @@ float sat(float x){ return clamp(x, 0.0, 1.0); }
 // le ciel brut est ensuite passé par la météo : nuit, couvert de mousson, éclair
 vec3 atmoSky(vec3 c, vec3 d){
   c = mix(c, vec3(0.50, 0.52, 0.55) * (0.75 + 0.25 * max(d.y, 0.0)), uAtmo.x * 0.88);
+  // >>> DECEMBER winter cinema sky & New Year firework horizon glow
+  c = mix(c, vec3(0.58, 0.65, 0.76) * (0.78 + 0.22 * max(d.y, 0.0)), uDec.x * 0.62 * (1.0 - uAtmo.y));
+  // <<< DECEMBER
   c *= mix(1.0, 0.045, uAtmo.y);
   c += vec3(0.010, 0.016, 0.034) * uAtmo.y * (1.0 - max(d.y, 0.0) * 0.6) + vec3(0.06, 0.035, 0.015) * uAtmo.y * (1.0 - smoothstep(0.0, 0.2, d.y));      // lueur orangée de la ville sur l'horizon
+  // >>> DECEMBER
+  c += uFwCol * uAtmo.y * (0.18 + 0.82 * (1.0 - smoothstep(0.0, 0.42, max(d.y, 0.0))));
+  // <<< DECEMBER
   return c + vec3(2.4, 2.5, 2.9) * uAtmo.w;
 }
 vec3 skyBaseRaw(vec3 d){
@@ -94,17 +104,17 @@ vec3 hazeColor(vec3 v){
   return atmoSky(vec3(0.56, 0.55, 0.57) + vec3(0.85, 0.66, 0.42) * pow(mu, 8.0) + vec3(2.5, 1.95, 1.3) * pow(mu, 40.0), v);
 }
 vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
-  float f = 1.0 - exp(-dist * 0.00105 * (1.0 + uAtmo.z * 5.5 + uAtmo.x * 1.5));      // MUMBAI : rideau de pluie
+  float f = 1.0 - exp(-dist * 0.00105 * (1.0 + uAtmo.z * 5.5 + uAtmo.x * 1.5 + uDec.x * 2.4));      // MUMBAI : rideau de pluie + brume de neige
   f = min(f, 0.965);
   return mix(col, hazeColor(toFrag), f);
 }
 
 // --- lumière diffuse commune ---
 vec3 ambient(vec3 n){
-  vec3 skyA = vec3(0.35, 0.37, 0.43);
-  vec3 grdA = vec3(0.30, 0.25, 0.21);
+  vec3 skyA = mix(vec3(0.35, 0.37, 0.43), vec3(0.44, 0.50, 0.62), uDec.x);
+  vec3 grdA = mix(vec3(0.30, 0.25, 0.21), vec3(0.40, 0.44, 0.52), uDec.x);
   vec3 a = mix(grdA, skyA, n.y * 0.5 + 0.5) * (1.0 - 0.15 * uAtmo.x);
-  return a * mix(1.0, 0.12, uAtmo.y) * vec3(mix(1.0, 0.8, uAtmo.y), mix(1.0, 0.9, uAtmo.y), 1.0) + vec3(1.2, 1.25, 1.5) * uAtmo.w;
+  return a * mix(1.0, 0.12, uAtmo.y) * vec3(mix(1.0, 0.8, uAtmo.y), mix(1.0, 0.9, uAtmo.y), 1.0) + vec3(1.2, 1.25, 1.5) * uAtmo.w + uFwCol * 0.28 * uAtmo.y;
 }
 
 // --- ombres des palmiers, calculées dans le repère de la route ---
@@ -249,6 +259,36 @@ vec2 sunLocal(float th){
   return vec2(sh.x * c - sh.y * s, sh.x * s + sh.y * c);
 }
 float sunTanEl(){ return uSunDir.y / length(uSunDir.xz); }
+
+// >>> DECEMBER : snow shading with crystal sparkle + Christmas tree festive ground glow pools
+vec3 xmasPool(float s, float d){
+  if (uDec.y < 0.5 || s < 12.0) return vec3(0.0);
+  float k = floor((s - 24.0) / 58.0 + 0.5);
+  if (k < 0.0) return vec3(0.0);
+  float sT = k * 58.0 + 24.0;
+  float dT = mod(k, 2.0) < 0.5 ? 9.65 : 14.8;
+  float ok = step(16.0, sT) * (sT > 400.0 ? step(16.0, abs(mod(sT + 480.0, 960.0) - 480.0)) : 1.0) * step(66.0, abs(mod(sT, 7200.0) - 6300.0));
+  if (ok < 0.5) return vec3(0.0);
+  vec2 r = vec2(s - sT, d - dT);
+  float d2 = dot(r, r);
+  float tw = 0.88 + 0.12 * sin(uTime * 3.1 + k * 2.3);
+  vec3 tint = mod(k, 2.0) < 0.5 ? vec3(0.85, 0.22, 0.26) : vec3(0.20, 0.85, 0.38);
+  vec3 g = (vec3(1.0, 0.68, 0.24) * exp(-d2 / 15.0) + tint * exp(-d2 / 5.8) * 0.44) * tw;
+  return g * mix(0.10, 0.62, uAtmo.y);
+}
+
+vec3 snowShade(vec3 N, vec3 V, vec2 wp, float vis){
+  vec3 rip = vec3((vnoise(wp * 1.8) - 0.5) * 0.18, 1.0, (vnoise(wp * 1.8 + 13.0) - 0.5) * 0.18);
+  vec3 Ns = normalize(mix(N, rip, 0.45));
+  float ndl = max(dot(Ns, uSunDir), 0.0);
+  vec3 shadowTint = vec3(0.66, 0.75, 0.92);
+  vec3 litSnow = vec3(0.95, 0.96, 1.0) * SUN_E * ndl * vis + shadowTint * ambient(Ns) * 1.45;
+  // Ice crystal micro-glints
+  float glit = step(0.945, ntex(wp * 39.0).b) * (0.35 + 0.65 * max(dot(Ns, normalize(V + uSunDir)), 0.0));
+  litSnow += (SUN_E * vis + vec3(0.9, 0.72, 0.45) * uAtmo.y) * glit * 0.95;
+  return litSnow;
+}
+// <<< DECEMBER
 
 vec4 enc(vec3 c, float a){
   c = clamp(c, 0.0, 250.0);

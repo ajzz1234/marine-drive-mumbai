@@ -1,5 +1,8 @@
 // Le monde : tracé de la route, placement du décor, voiture du joueur, voitures de décor.
 // Tout est déterministe : la même abscisse donne toujours le même décor.
+// >>> DECEMBER
+import { decemberTreeMur } from './december.js';
+// <<< DECEMBER
 
 export const CFG = {
   roadHalf: 7.6,
@@ -378,6 +381,9 @@ export class World {
   // Obstacle plein en (s, d) ? Renvoie sa hauteur au-dessus du sol (0 si rien) : façades côté ville, muret de la promenade, pavillon de la jetée.
   mur(s, d) {
     if (this.evt && Math.abs(s - this.evt.j * JCT) < 5.4 && Math.abs(d) < 2.0) return 12;      // MUMBAI : le camion de Ganpati, on ne le traverse pas
+    // >>> DECEMBER : indestructible Christmas trees along the promenade
+    { const tm = decemberTreeMur(s, d); if (tm) return tm; }
+    // <<< DECEMBER
     if (d < -13.9) { const cs = Math.abs(((s + 240) % 480 + 480) % 480 - 240); return cs < 7 ? 0 : 12; }
     if (d > 19.26 && d < 19.86) return zone(s) === 'ch' || gateDist(s) < 62 ? 0 : 0.44;
     // MUMBAI : le terre-plein central n'est plus un mur : on le franchit en tapant dessus (voir franchirTerrePlein)      // MUMBAI : le mur de mer de Marine Drive, continu, où l'on s'assoit face au couchant

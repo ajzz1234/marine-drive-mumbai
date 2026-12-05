@@ -36,6 +36,9 @@ vec3 oceanShade(vec3 P, vec3 I, float shallow, float foam){
   float path = pow(caz, 260.0) * 7.0 + pow(caz, 36.0) * 1.3;
   path += pow(caz, 24.0) * smoothstep(0.80, 0.97, sparkle) * 9.0;
   col += SUN_E * path * (0.25 + 0.75 * F);
+  // >>> DECEMBER : New Year aerial fireworks shimmering across the Arabian Sea waves
+  col += uFwCol * uAtmo.y * (0.35 + 1.35 * F) * (0.65 + 0.65 * smoothstep(0.60, 0.96, sparkle));
+  // <<< DECEMBER
   col = mix(col, vec3(1.25, 1.2, 1.12), foam);
   return col;
 }
@@ -165,6 +168,25 @@ void main(){
   // feux stop sur l'asphalte
   vec2 hp = vec2(d - uHero.y, s - (uHero.x - 3.6));
   col += vec3(0.9, 0.04, 0.02) * uHero.w * exp(-dot(hp * vec2(0.55, 0.42), hp * vec2(0.55, 0.42))) * 0.05;
+  // >>> DECEMBER : snow piled on curbs, median & drifted lanes with cleared tire ruts + Christmas tree glow
+  if (uDec.x > 0.005) {
+    float drift = fbm2(vec2(d * 0.55, s * 0.14));
+    float curbBank = smoothstep(5.85, 7.25, lane) + (1.0 - smoothstep(0.18, 0.95, lane)) * 0.90;
+    // Active wheel tracks carve dark slushy ruts through the snow
+    float rut = track * 0.88;
+    float heroWake = step(s, uHero.x - 1.2) * smoothstep(uHero.x - 58.0, uHero.x - 6.0, s)
+                   * exp(-pow((abs(d - uHero.y) - 0.80) / 0.24, 2.0));
+    float roadSnow = sat((0.46 + 0.52 * drift + curbBank * 0.85 - rut * 0.68 - heroWake * 0.85) * uDec.x * 1.25);
+    vec3 snC = snowShade(N, V, vec2(d, s), vis) * ao;
+    if (uAtmo.y > 0.0) {
+      float ls = mod(s - 3.0, 30.0) - 15.0;
+      float pool = exp(-ls * ls / 42.0) * exp(-pow((abs(d) - 2.2) / 2.8, 2.0));
+      snC += vec3(1.0, 0.76, 0.44) * pool * 0.55 * uAtmo.y;
+    }
+    col = mix(col, snC, roadSnow);
+  }
+  col += xmasPool(s, d) * 0.85;
+  // <<< DECEMBER
 
   o = enc(applyHaze(col, I, dist), 1.0);
 }
@@ -253,6 +275,16 @@ void main(){
     col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
     vec3 Hh = normalize(V + uSunDir);
     col += SUN_E * pow(max(dot(Ng, Hh), 0.0), 60.0) * 0.10 * vis * step(7.97, d);
+    // >>> DECEMBER : snow blanket piled across the Marine Drive promenade + festive Christmas tree light pools!
+    if (uDec.x > 0.005) {
+      float promDrift = fbm2(vec2(d * 0.45, s * 0.16));
+      float footPath = exp(-pow((d - 12.8) / 1.45, 2.0)) * 0.28;
+      float promSnow = sat((0.68 + 0.45 * promDrift - footPath) * smoothstep(0.15, 0.65, Ng.y) * uDec.x * 1.28);
+      vec3 snC = snowShade(Ng, V, vec2(d, s), vis * visH);
+      col = mix(col, snC, promSnow);
+    }
+    col += xmasPool(s, d) * (1.0 + 0.65 * uDec.x);
+    // <<< DECEMBER
   } else {
     // plage puis eau
     float zs = mod(s, 7200.0), chw = smoothstep(4300.0, 4340.0, zs) * (1.0 - smoothstep(5260.0, 5300.0, zs));      // MUMBAI : la plage de Chowpatty
@@ -272,6 +304,12 @@ void main(){
     sand = mix(sand, sand * 0.45, wet);
     float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // CASSE : ombre de la voiture du joueur sur le sable
     col = sand * (SUN_E * ndl * 1.1 * visH + ambient(vec3(0.0, 1.0, 0.0)) * (0.6 + 0.4 * visH));
+    // >>> DECEMBER : snow dusting on dry beach/rocks above tide line
+    if (uDec.x > 0.005 && d < shore - 2.0) {
+      float shSnow = sat((1.0 - wet) * (0.45 + 0.55 * b1) * uDec.x);
+      col = mix(col, snowShade(N, V, su, visH), shSnow * 0.82);
+    }
+    // <<< DECEMBER
     // sable mouillé : miroir du ciel
     float ndv = max(V.y, 0.0);
     vec3 R = reflect(I, vec3(0.0, 1.0, 0.0));
@@ -338,6 +376,13 @@ void main(){
   float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);      // CASSE : ombre de la voiture du joueur sur le trottoir
   float ndl = max(dot(Ng, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
+  // >>> DECEMBER : snow piled on city-side curbs, sidewalks & lawns
+  if (uDec.x > 0.005) {
+    float ld = fbm2(vec2(d * 0.5, s * 0.16));
+    float lSnow = sat((0.64 + 0.46 * ld - street * 0.35) * smoothstep(0.15, 0.65, Ng.y) * uDec.x * 1.25);
+    col = mix(col, snowShade(Ng, V, vec2(d, s), vis * visH), lSnow);
+  }
+  // <<< DECEMBER
   o = enc(applyHaze(col, I, dist), 1.0);
 }
 `;

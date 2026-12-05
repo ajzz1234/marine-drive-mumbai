@@ -66,6 +66,9 @@ import { Crash } from './crash.js';
 // >>> CASSE rouler partout, tout casser
 import { Casse } from './casse.js';
 // <<< CASSE
+// >>> DECEMBER
+import { DecemberPatch } from './december.js';
+// <<< DECEMBER
 
 const Q = new URLSearchParams(location.search);
 const num = (k, d) => (Q.has(k) && !Number.isNaN(parseFloat(Q.get(k))) ? parseFloat(Q.get(k)) : d);
@@ -608,16 +611,53 @@ const METEOS = [
   { nom: 'Morning', icone: 'wb_twilight', az: -115, el: 15, tint: [0.10, 0.02, -0.14], atmo: [0.18, 0, 0], expo: 0.95 },
   { nom: 'Sunset', icone: 'wb_sunny', az: 24, el: 8.5, tint: [0, 0, 0], atmo: [0, 0, 0], expo: 1 },
   { nom: 'Night', icone: 'dark_mode', az: 40, el: 32, tint: [0.955, 0.95, 0.92], atmo: [0.12, 1, 0], expo: 2.6 },
+  // >>> DECEMBER
+  { nom: 'Snow', icone: 'ac_unit', az: -32, el: 19, tint: [0.22, 0.14, 0.02], atmo: [0.76, 0.06, 0], expo: 1.06, snow: true },
+  { nom: 'Snowy night', icone: 'nights_stay', az: 40, el: 32, tint: [0.95, 0.94, 0.90], atmo: [0.35, 1, 0], expo: 2.35, snow: true },
+  // <<< DECEMBER
   { nom: 'Monsoon rain', icone: 'rainy', az: 24, el: 32, tint: [0.62, 0.56, 0.44], atmo: [1, 0.12, 0.85], expo: 1.2 },
   { nom: 'Thunderstorm', icone: 'thunderstorm', az: 24, el: 36, tint: [0.80, 0.76, 0.66], atmo: [1, 0.5, 1], expo: 1.6, orage: true },
 ];
 const METEO = { i: Math.max(0, METEOS.findIndex(m => m.nom.toLowerCase().startsWith((Q.get('meteo') || 'sunset').toLowerCase()))), az: 24, el: 8.5, tint: [0, 0, 0], atmo: [0, 0, 0], expo: 1, flash: 0, tEclair: 4, tVague: 2, tonnerres: [] };
 { const m = METEOS[METEO.i]; METEO.az = m.az; METEO.el = m.el; METEO.tint = m.tint.slice(); METEO.atmo = m.atmo.slice(); METEO.expo = m.expo; }
+// >>> DECEMBER
+const december = new DecemberPatch({ gl, world, sound, crash });
+if (!december.enabled && METEOS[METEO.i].snow) {
+  METEO.i = 1; // Sunset if holiday mode was saved as off
+  const m0 = METEOS[1]; METEO.az = m0.az; METEO.el = m0.el; METEO.tint = m0.tint.slice(); METEO.atmo = m0.atmo.slice(); METEO.expo = m0.expo;
+} else if (december.enabled && METEOS[METEO.i].snow) {
+  december.snow = 1;
+}
+// <<< DECEMBER
 window.__meteo = { modes: METEOS, get: () => METEO.i, set: (i) => {
-  METEO.i = ((i % METEOS.length) + METEOS.length) % METEOS.length;
+  let idx = ((i % METEOS.length) + METEOS.length) % METEOS.length;
+  // >>> DECEMBER : skip snow weather modes when Christmas & New Year mode is off
+  if (!december.enabled) {
+    let guard = 0;
+    while (METEOS[idx].snow && guard++ < METEOS.length) idx = (idx + 1) % METEOS.length;
+  }
+  // <<< DECEMBER
+  METEO.i = idx;
   dispatchEvent(new CustomEvent('meteochange', { detail: { i: METEO.i, nom: METEOS[METEO.i].nom } }));
   if (METEOS[METEO.i].atmo[2] > 0) { sound.aParle = true; sound.say(METEOS[METEO.i].orage ? 'orage' : 'pluie', true); }
 } };
+// >>> DECEMBER : Christmas & New Year mode controller (accessible from Graphics Quality menu)
+window.__holiday = {
+  get: () => december.enabled,
+  set: (on, activateShow = false) => {
+    december.setEnabled(on);
+    if (!december.enabled && METEOS[METEO.i].snow) {
+      // Shift back to normal Night or Sunset when holiday mode is turned off
+      const fallback = METEOS[METEO.i].atmo[1] > 0.5 ? METEOS.findIndex(m => m.nom === 'Night') : METEOS.findIndex(m => m.nom === 'Sunset');
+      if (fallback >= 0) window.__meteo.set(fallback);
+    } else if (december.enabled && activateShow && !METEOS[METEO.i].snow) {
+      // Turn on Snowy night immediately when user activates Christmas & New Year mode so snow + trees + fireworks all show right away
+      const snIdx = METEOS.findIndex(m => m.nom === 'Snowy night');
+      if (snIdx >= 0) window.__meteo.set(snIdx);
+    }
+  },
+};
+// <<< DECEMBER
 let pluieSon = null;
 function sonPluie(niveau) {
   const ctx = sound.ctx; if (!ctx || !sound.master) return;
@@ -672,6 +712,9 @@ function majMeteo(dt) {
   }
   for (let i = METEO.tonnerres.length - 1; i >= 0; i--) { const T = METEO.tonnerres[i]; T.t -= dt; if (T.t <= 0) { tonnerre(T.force); METEO.tonnerres.splice(i, 1); } }
   sonPluie(METEO.atmo[2]);
+  // >>> DECEMBER
+  december.step(dt, m.snow ? 1 : 0, METEO.atmo[1]);
+  // <<< DECEMBER
 }
 
 const VIEW = { vp, pos: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], tanX: 1, tanY: 1, sunDisk: 1 };
@@ -687,6 +730,7 @@ function setCommon(pr) {
   pr.set('uFeux', feux);       // CARREFOUR
   pr.set('uSunTint', METEO.tint); pr.set('uAtmo', METEO.atmo[0], METEO.atmo[1], METEO.atmo[2], METEO.flash);      // MUMBAI : la météo
   /* >>> CASSE hauteur de la voiture (ombre hors chaussée), trous des façades */ casse.communs(pr); /* <<< CASSE */
+  /* >>> DECEMBER */ december.communs(pr); /* <<< DECEMBER */
   // >>> MAILLAGE ombre de la vraie silhouette sur la route (unité 4), sauf quand la voiture part en tonneau
   pr.set('uHeroSh', 4); pr.set('uHeroShMat', heroMesh.shMat); pr.set('uHeroShOn', heroMesh.ready && heroMesh.shOk && OMBRE_PROPRE && !crash.playerDyn ? 1 : 0);
   // <<< MAILLAGE
@@ -712,6 +756,9 @@ function drawWorld(principal) {
     setCommon(P.palm);
     gl.bindVertexArray(inst.palm.va);
     gl.drawElementsInstanced(gl.TRIANGLES, inst.palm.n, gl.UNSIGNED_SHORT, 0, world.nPalms);
+    // >>> DECEMBER : indestructible lit Christmas trees on the promenade
+    december.drawTrees(setCommon);
+    // <<< DECEMBER
   }
   if (principal) {
     // >>> PIETONS
@@ -1016,6 +1063,9 @@ function render() {
   // >>> CRASH étincelles, verre, débris, fumée, traces de pneus
   crash.draw(setCommon);
   // <<< CRASH
+  // >>> DECEMBER : 3D snowfall, tire snow splash, and New Year aerial fireworks
+  december.drawFx(setCommon, gfxIdx);
+  // <<< DECEMBER
 
   // halo lumineux
   gl.bindVertexArray(emptyVao);
@@ -1218,11 +1268,12 @@ window.game.sound = sound;
 window.game.pietons = pietons;
 // <<< CRASH
 window.game.casse = casse;       // CASSE
-const CACHE_NAME = 'marinedrive-local-v2';
+window.game.december = december; // DECEMBER
+const CACHE_NAME = 'marinedrive-local-v5';
 const CORE_FILES = [
   './', './index.html', './manifest.webmanifest',
   './src/ajzz.js', './src/audio.js', './src/carmesh.js', './src/casse.js', './src/crash.js',
-  './src/crash_cam.js', './src/crash_phys.js', './src/glx.js', './src/habits.js', './src/main.js',
+  './src/crash_cam.js', './src/crash_phys.js', './src/december.js', './src/glx.js', './src/habits.js', './src/main.js',
   './src/meshes.js', './src/persos_gen.js', './src/pietons3d.js', './src/raga.js', './src/score.js',
   './src/sfx.js', './src/sh_car.js', './src/sh_carmesh.js', './src/sh_casse.js', './src/sh_common.js',
   './src/sh_fx.js', './src/sh_objects.js', './src/sh_post.js', './src/sh_world.js',

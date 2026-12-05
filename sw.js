@@ -1,5 +1,5 @@
 // Marine Drive Mumbai — Offline-First Persistent Local Device Service Worker
-const CACHE = 'marinedrive-local-v2';
+const CACHE = 'marinedrive-local-v5';
 
 const APP_SHELL = [
   './',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './src/crash.js',
   './src/crash_cam.js',
   './src/crash_phys.js',
+  './src/december.js',
   './src/glx.js',
   './src/habits.js',
   './src/main.js',

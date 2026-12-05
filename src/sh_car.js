@@ -1615,6 +1615,33 @@ void main(){
   // >>> DÉTAIL le dessous n'est sombre que tourné vers le sol et près de lui : une voiture sur le toit ou en plein vol montre le sien éclairé
   if (n.y < -0.6) col *= mix(0.12, 1.0, max(smoothstep(-0.55, 0.15, nW.y), smoothstep(0.35, 1.30, wp.y)));
   // <<< DÉTAIL
+  // >>> DECEMBER : snow piled up on car roofs, hoods, trunks & auto canopies (with wiper-cleared windshield arcs!)
+  if (uDec.x > 0.005) {
+    bool isCarSurf = uShape.x < 4.5 && (m < 1.5 || (m > 2.5 && m < 3.5)) && p.y > 0.36;
+    bool isGate = uShape.x > 5.5 && uShape.x < 6.5;
+    if ((isCarSurf || isGate) && nW.y > 0.32 && n.y > 0.28) {
+      float dn = fbm2(p.xz * 4.5 + gCarId * 19.0);
+      float upK = smoothstep(0.32, 0.76, nW.y) * smoothstep(0.28, 0.72, n.y);
+      // Dual windshield wiper arcs + heated rear-window defroster keep glass realistic!
+      float wiper = 0.0;
+      if (isCarSurf && uShape.x < 3.5) {
+        if (p.z > 0.48 && p.z < 1.10 && p.y > 0.92 && n.z > 0.18) {
+          float wL = length(vec2(p.x + 0.28, (p.y - 0.93) * 1.45));
+          float wR = length(vec2(p.x - 0.24, (p.y - 0.93) * 1.45));
+          wiper = max(step(wL, 0.46) * step(0.08, wL), step(wR, 0.46) * step(0.08, wR)) * 0.92;
+        } else if (p.z < -0.52 && p.z > -1.64 && p.y > 0.96 && abs(p.x) < 0.56 && n.z < -0.18) {
+          wiper = 0.78;
+        }
+      }
+      float carSnow = sat((upK * (0.78 + 0.42 * dn) - wiper) * uDec.x * 1.32);
+      if (carSnow > 0.01) {
+        vec3 snC = snowShade(nW, V, wp.xz + p.xz, vis) * mix(0.75, 1.0, aoY);
+        snC += xmasPool(uCarRoad.x, uCarRoad.y) * 0.85;
+        col = mix(col, snC, carSnow);
+      }
+    }
+  }
+  // <<< DECEMBER
 
   vec4 cp = uViewProj * vec4(wp, 1.0);
   gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);

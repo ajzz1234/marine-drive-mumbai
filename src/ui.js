@@ -57,6 +57,12 @@ pret(() => {
     mmenu.appendChild(b);
   });
   const mitems = [...mmenu.querySelectorAll('button')];
+  const syncMeteoHoliday = () => {
+    const holOn = !window.__holiday || window.__holiday.get();
+    mitems.forEach((b, i) => { if (met.modes[i].snow) b.style.display = holOn ? '' : 'none'; });
+  };
+  syncMeteoHoliday();
+  addEventListener('holidaychange', syncMeteoHoliday);
   const mmarquer = () => { mitems.forEach((b, i) => { b.classList.toggle('sel', i === met.get()); b.setAttribute('aria-checked', i === met.get()); }); mbtn.querySelector('.ms').textContent = met.modes[met.get()].icone; };
   mmarquer();
   const mfermer = () => { mmenu.classList.remove('on'); mbtn.classList.remove('open'); };
@@ -214,9 +220,48 @@ pret(() => {
       gmenu.appendChild(b);
     });
     const gitems = [...gmenu.querySelectorAll('button')];
+    // >>> DECEMBER : Separate Christmas & New Year Mode submenu inside Graphics Quality
+    const hol = window.__holiday;
+    let hBtns = [];
+    if (hol) {
+      const sep = document.createElement('div');
+      sep.className = 'sep';
+      gmenu.appendChild(sep);
+      const hh = document.createElement('div');
+      hh.className = 'h';
+      hh.textContent = 'Christmas & New Year';
+      gmenu.appendChild(hh);
+      const opts = [
+        { on: true, icone: 'celebration', nom: 'Christmas & New Year' },
+        { on: false, icone: 'wb_sunny', nom: 'Off · Normal Mode' },
+      ];
+      hBtns = opts.map((o) => {
+        const b = document.createElement('button');
+        b.setAttribute('role', 'menuitemradio');
+        b.innerHTML = `<span class="ms">${o.icone}</span><span></span>`;
+        b.children[1].textContent = o.nom;
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          hol.set(o.on, o.on);
+          gfermer();
+          bulle(o.icone, o.on ? 'Christmas & New Year mode on' : 'Normal mode · holiday effects off');
+        });
+        gmenu.appendChild(b);
+        return b;
+      });
+    }
+    const hmarquer = () => {
+      if (!hol || !hBtns.length) return;
+      const on = hol.get();
+      hBtns[0].classList.toggle('sel', on); hBtns[0].setAttribute('aria-checked', on);
+      hBtns[1].classList.toggle('sel', !on); hBtns[1].setAttribute('aria-checked', !on);
+    };
+    addEventListener('holidaychange', hmarquer);
+    // <<< DECEMBER
     const gmarquer = () => {
       gitems.forEach((b, i) => { b.classList.toggle('sel', i === gfx.get()); b.setAttribute('aria-checked', i === gfx.get()); });
       gbtn.querySelector('.ms').textContent = gfx.modes[gfx.get()].icone;
+      hmarquer();
     };
     const gfermer = () => { gmenu.classList.remove('on'); gbtn.classList.remove('open'); };
     gmarquer();
